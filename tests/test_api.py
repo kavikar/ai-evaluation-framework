@@ -34,6 +34,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
     svc = Services.create(database_url=f"sqlite:///{tmp_path / 'api.db'}")
     with TestClient(create_app(services=svc, auth=auth)) as c:
         yield c
+    svc.repo.engine.dispose()
 
 
 def wait_for(c: TestClient, run_id: str, timeout: float = 10) -> dict[str, Any]:

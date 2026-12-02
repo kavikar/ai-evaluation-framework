@@ -27,9 +27,10 @@ from pydantic import ValidationError
 from aere import __version__
 from aere.compare.compare import IncompatibleRunsError
 from aere.datasets.loader import DatasetParseError, dump, load_file
-from aere.domain.models import CaseResult, CaseStatus, ProviderConfig, RunConfig, RunStatus
+from aere.domain.models import CaseResult, CaseStatus, JudgeConfig, ProviderConfig, RunConfig, RunStatus
 from aere.engine.runner import RunConfigError
 from aere.gates.policy import ExitCode, GatePolicy
+from aere.integrations.promptfoo import PromptfooError
 from aere.observability.logging import configure as configure_logging
 from aere.reporting.reports import json_report, junit_report, markdown_report
 from aere.services import InvalidDatasetError, Services
@@ -135,6 +136,16 @@ def _load_provider(args: argparse.Namespace) -> ProviderConfig:
     return cfg.model_copy(update=updates)
 
 
+def _load_judge(path: str | None) -> JudgeConfig | None:
+    if not path:
+        return None
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    script = (data.get("provider") or {}).get("options", {}).get("script_file")
+    if script:  # resolve relative to the judge config file
+        data["provider"]["options"]["script_file"] = str((Path(path).parent / script).resolve())
+    return JudgeConfig.model_validate(data)
+
+
 def _progress(quiet: bool) -> Any:
     def fn(done: int, total: int, r: CaseResult) -> None:
         if quiet:
@@ -171,6 +182,7 @@ def cmd_run(svc: Services, args: argparse.Namespace) -> int:
             dataset_version=args.dataset_version,
             provider=_load_provider(args),
             evaluators=args.evaluator or [],
+            judge=_load_judge(args.judge_config),
             seed=args.seed,
             tags=args.tag or [],
             labels=dict(kv.split("=", 1) for kv in (args.label or [])),
@@ -305,6 +317,51 @@ def cmd_evaluators(svc: Services, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_promptfoo(svc: Services, args: argparse.Namespace) -> int:
+    from aere.integrations import promptfoo as pf
+
+    if args.promptfoo_cmd == "export":
+        info, doc = svc.repo.get_dataset(args.dataset, args.dataset_version)
+        prompts: dict[str, str] = {}
+        for item in args.prompt or []:
+            label, _, path = item.partition("=")
+            if not path:
+                raise UsageError("--prompt must be LABEL=FILE")
+            prompts[label] = Path(path).read_text(encoding="utf-8")
+        report = pf.export_config(doc, info, _load_provider(args), args.output, prompts or None)
+        for cid, checks in report.skipped_checks.items():
+            print(f"note: {cid}: not exported: {', '.join(checks)}", file=sys.stderr)
+        if report.skipped_cases:
+            print(
+                f"warning: {len(report.skipped_cases)} cases had no exportable checks and were skipped: "
+                f"{', '.join(report.skipped_cases)}",
+                file=sys.stderr,
+            )
+        _out(
+            args,
+            {
+                "config": str(report.config_path),
+                "exported_cases": report.exported_cases,
+                "skipped_cases": report.skipped_cases,
+                "skipped_checks": report.skipped_checks,
+            },
+            f"wrote {report.config_path} ({report.exported_cases} cases). Run it with:\n"
+            + "".join(f"  export {k}={v}\n" for k, v in pf.PROMPTFOO_SAFE_ENV.items())
+            + f"  export PROMPTFOO_PYTHON={sys.executable}\n"
+            f"  (cd {args.output} && npx promptfoo@0.126.0 eval -c promptfooconfig.yaml -o results.json --no-cache)",
+        )
+        return 0
+    runs = pf.import_results(
+        svc.repo, args.results, actor=_actor(args), dataset=args.dataset, manifest_path=args.manifest
+    )
+    _out(
+        args,
+        [r.model_dump(mode="json") for r in runs],
+        "\n".join(f"imported run {r.id}  prompt={r.config.get('prompt_label')}  cases={r.total_cases}" for r in runs),
+    )
+    return 0
+
+
 def cmd_api_key_hash(args: argparse.Namespace) -> int:
     from aere.api.auth import hash_key
 
@@ -382,6 +439,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--api-key-env", help="name of the env var that holds the API key")
     r.add_argument("--mock-script", help="YAML file with scripted mock responses")
     r.add_argument("--evaluator", action="append", help="extra evaluator for every case (repeatable)")
+    r.add_argument("--judge-config", help="YAML JudgeConfig for model-assisted evaluators (llm_rubric, faithfulness)")
     r.add_argument("--tag", action="append", help="only cases with this tag (repeatable)")
     r.add_argument("--label", action="append", help="run metadata key=value (repeatable)")
     r.add_argument("--seed", type=int, default=0)
@@ -438,6 +496,26 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("approve", "show", "list"):
         b.choices[name].set_defaults(fn=cmd_baseline)
 
+    pfp = sub.add_parser("promptfoo", parents=[common], help="Promptfoo bridge (prompt comparison)")
+    pfs = pfp.add_subparsers(dest="promptfoo_cmd", required=True)
+    x = pfs.add_parser("export", parents=[common], help="write a Promptfoo config for a dataset")
+    x.add_argument("--dataset", required=True)
+    x.add_argument("--dataset-version", type=int)
+    x.add_argument("--provider", default="mock", choices=["mock", "openai_compatible", "http"])
+    x.add_argument("--provider-config")
+    x.add_argument("--model")
+    x.add_argument("--base-url")
+    x.add_argument("--api-key-env")
+    x.add_argument("--mock-script")
+    x.add_argument("--prompt", action="append", help="LABEL=FILE prompt template using {{input}} (repeatable)")
+    x.add_argument("-o", "--output", required=True, help="output directory")
+    x.set_defaults(fn=cmd_promptfoo)
+    x = pfs.add_parser("import", parents=[common], help="import Promptfoo results.json as AERE runs")
+    x.add_argument("results")
+    x.add_argument("--dataset", help="default: from the export manifest")
+    x.add_argument("--manifest", help="default: aere_export.json next to the results file")
+    x.set_defaults(fn=cmd_promptfoo)
+
     sub.add_parser("evaluators", parents=[common], help="list evaluators with definitions and limits").set_defaults(
         fn=cmd_evaluators
     )
@@ -460,7 +538,10 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(args, "no_services", False):
             return int(args.fn(args))
         svc = Services.create(database_url=args.db, pricing_file=args.pricing)
-        return int(args.fn(svc, args))
+        try:
+            return int(args.fn(svc, args))
+        finally:
+            svc.repo.engine.dispose()
     except KeyboardInterrupt:
         print("interrupted; resume with: aere run --resume <run-id>", file=sys.stderr)
         return 130
@@ -473,6 +554,7 @@ def main(argv: list[str] | None = None) -> int:
         DatasetParseError,
         RunConfigError,
         UsageError,
+        PromptfooError,
         NotFoundError,
         IncompatibleRunsError,
         ConflictError,

@@ -1,0 +1,3 @@
+responses:
+  rag.idempotency: "Yes. Send an Idempotency-Key header with POST /v2/payments; retries with the same key return the original result."
+  rag.refund-window: "You can refund a card payment within 180 days of capture."

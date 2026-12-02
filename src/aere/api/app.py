@@ -137,6 +137,8 @@ def create_app(services: Services | None = None, auth: AuthSettings | None = Non
         app.state.runs = RunManager(svc, int(os.environ.get("AERE_MAX_ACTIVE_RUNS", "4")))
         yield
         await app.state.runs.shutdown()
+        if services is None:  # we created it, we close it
+            svc.repo.engine.dispose()
 
     app = FastAPI(
         title="AERE — AI Evaluation & Reliability Engine",

@@ -16,6 +16,8 @@ Global options work before or after the subcommand: `--db URL`, `--pricing FILE`
 | `aere gate --run RUN --policy FILE [--baseline REF] [--junit F] [--json-out F] [--markdown F] [--github-summary]` | Evaluate a quality gate |
 | `aere report --run RUN --format json\|junit\|markdown [-o FILE]` | Export a report |
 | `aere baseline approve --name N --run RUN` / `show N` / `list` | Manage approved baselines |
+| `aere promptfoo export --dataset N [provider options] [--prompt LABEL=FILE]... -o DIR` | Write a Promptfoo config + manifest ([promptfoo.md](promptfoo.md)) |
+| `aere promptfoo import RESULTS.json [--manifest F] [--dataset N]` | Import Promptfoo results as one AERE run per prompt variant |
 | `aere evaluators` | Evaluator definitions and limitations |
 | `aere serve [--host H] [--port P]` | Start the REST API |
 | `aere api-key-hash` | Read a key on stdin, print the SHA-256 for `AERE_API_KEYS` |
@@ -23,7 +25,8 @@ Global options work before or after the subcommand: `--db URL`, `--pricing FILE`
 
 ### `aere run` options
 
-`--provider mock|openai_compatible|http`, `--provider-config FILE` (YAML `ProviderConfig`),
+`--judge-config FILE` (YAML `JudgeConfig`, required for model-assisted evaluators; see
+`examples/payments/judge-*.yaml`), `--provider mock|openai_compatible|http`, `--provider-config FILE` (YAML `ProviderConfig`),
 `--model`, `--base-url`, `--api-key-env VAR`, `--mock-script FILE`, `--evaluator NAME`
 (repeatable), `--tag T` (repeatable filter), `--label k=v` (metadata such as prompt version
 or git SHA), `--seed N`, `--concurrency N`, `--timeout SECONDS`, `--max-attempts N`,

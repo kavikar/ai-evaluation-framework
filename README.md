@@ -5,10 +5,11 @@ agent, any HTTP AI app), scores every response with **documented evaluators**, s
 results, and turns them into **release decisions**: quality gates with stable exit codes,
 baseline regression reports, and JUnit/JSON/Markdown output for CI.
 
-> **Status: Phase 1 of 7.** The evaluation core, CLI, REST API, storage and CI gates are
-> implemented and tested. Semantic/LLM-judge evaluation, RAG metrics, MCP and agent testing,
-> the code sandbox, OpenTelemetry and the dashboard are **not built yet**. See
-> [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the exact matrix.
+> **Status: Phase 1 done, Phase 2 in progress.** The evaluation core, CLI, REST API, storage
+> and CI gates are implemented and tested. Phase 2 adds LLM-as-a-judge and RAG metrics
+> (DeepEval, behind AERE's judge) and prompt comparison (Promptfoo bridge). The human review
+> queue and calibration set, MCP and agent testing, the code sandbox, OpenTelemetry and the
+> dashboard are **not built yet**. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ```mermaid
 flowchart LR
@@ -39,6 +40,11 @@ The demo data describes a **fictional** payments API and uses a deterministic mo
 It demonstrates the pipeline, not the quality of any real model. Full tour:
 [docs/demo-walkthrough.md](docs/demo-walkthrough.md).
 
+Judge example (scripted mock judge, no keys):
+`aere dataset import examples/payments/rag-judge-dataset.yaml && aere run --dataset payments-rag
+--mock-script examples/payments/mock/rag-answers.yaml --judge-config examples/payments/judge-mock.yaml`
+(needs `pip install -e ".[deepeval]"`, included in `.[dev]`).
+
 Run the tests: `pytest` (add `AERE_TEST_POSTGRES_URL=postgresql://...` to also run storage
 tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then open
 `http://127.0.0.1:8000/docs`, or `docker compose up --build` (see the comment in
@@ -51,7 +57,9 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
 | Datasets | JSON/JSONL/YAML/CSV import, schema + semantic validation, immutable content-hashed versions, duplicate detection, provenance and review status, export |
 | Providers | Deterministic mock (scripted responses, latency, fault injection), OpenAI-compatible (OpenAI, Ollama, vLLM…), generic HTTP adapter with request templates |
 | Execution | Async, bounded concurrency, per-attempt timeouts, bounded retries with backoff and `Retry-After`, requests-per-second limit, pre-run cost guard, cancellation, resume after crash |
-| Evaluators | `exact_match`, `contains_all`, `not_contains`, `regex_match`, `json_valid`, `json_schema`, `tool_calls`, `refusal`, `non_empty`, each with definition and limitations ([docs/metrics.md](docs/metrics.md)) |
+| Evaluators | Deterministic: `exact_match`, `contains_all`, `not_contains`, `regex_match`, `json_valid`, `json_schema`, `tool_calls`, `refusal`, `non_empty`. Model-assisted (optional `aere[deepeval]`): `llm_rubric`, `faithfulness`, `answer_relevancy`. Each documented with definition and limitations ([docs/metrics.md](docs/metrics.md)) |
+| Judge | Any AERE provider as judge, untrusted-data wrapping, versioned rubrics, repeats with median and disagreement flag, judge fingerprint guards comparisons |
+| Prompt comparison | `aere promptfoo export/import`: run prompt variants in Promptfoo, gate and compare them in AERE ([docs/promptfoo.md](docs/promptfoo.md)) |
 | Results | Failure taxonomy (quality / application / infrastructure / evaluator), latency p50/p95/p99, tokens, estimated cost, per-evaluator and per-tag rates |
 | Decisions | Policy-as-code gates, approved baselines, strict compatibility checks for comparisons, Wilson intervals |
 | Interfaces | `aere` CLI with stable exit codes, FastAPI REST API with API-key roles and OpenAPI, GitHub Actions workflows, GitLab CI example |
@@ -62,6 +70,7 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
 - [Architecture](docs/architecture.md) and [decision records](docs/adr/)
 - [Threat model](docs/threat-model.md)
 - [Methodology and metric definitions](docs/metrics.md)
+- [Prompt comparison with Promptfoo](docs/promptfoo.md)
 - [Dataset format](docs/datasets.md) · [CLI](docs/cli.md) · [REST API](docs/api.md) · [Quality gates](docs/quality-gates.md)
 - [Troubleshooting](docs/troubleshooting.md) · [Roadmap](docs/roadmap.md)
 
@@ -71,5 +80,7 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
   wrong answer, and makes the gate return ERROR (exit 3), not FAIL.
 - **Comparisons refuse to guess.** Different dataset content or evaluator versions make a
   comparison invalid unless you opt in to comparing only unchanged cases.
+- **Judges are opinions.** Model-assisted scores are labelled as such, need an explicit judge,
+  and runs scored by different judges cannot be compared.
 - **No built-in prices.** Cost is tokens × a pricing file you supply, so it is never silently stale.
 - **Single process.** Runs execute as asyncio tasks; no queue or workers yet ([ADR-0002](docs/adr/0002-single-process-async-engine.md)).

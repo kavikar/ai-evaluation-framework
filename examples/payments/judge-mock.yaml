@@ -1,0 +1,15 @@
+# Deterministic mock judge for demos and CI. Scores are scripted and SYNTHETIC: they show the
+# pipeline works, not what any real judge model would say.
+provider:
+  type: mock
+  model: mock-judge
+  options:
+    schema_responses:
+      ReasonScore: '{"score": 8, "reason": "scripted: grounded and complete"}'
+      Truths: '{"truths": ["Retries with the same Idempotency-Key return the original result.", "Card payments can be refunded within 180 days."]}'
+      Claims: '{"claims": ["The claim in the answer is supported."]}'
+      Statements: '{"statements": ["The answer addresses the question."]}'
+      Verdicts: '{"verdicts": [{"verdict": "yes", "reason": "scripted"}]}'
+      FaithfulnessScoreReason: '{"reason": "scripted"}'
+      AnswerRelevancyScoreReason: '{"reason": "scripted"}'
+repeats: 1

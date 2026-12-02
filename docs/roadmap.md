@@ -4,12 +4,17 @@ Status of each item is tracked in [IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_S
 Order reflects dependencies, not calendar dates.
 
 ## Phase 2 — AI quality evaluation
-- Choose one of DeepEval / Ragas / Promptfoo after a spike (ADR-0003); wrap behind `Evaluator`.
-- Semantic similarity evaluator (local embedding model, opt-in dependency group).
-- LLM-as-a-judge: versioned rubric files, structured score schema, candidate wrapped as untrusted data, position-swap for pairwise, N repeated judgments, escalation to human queue when judges disagree.
-- Human review queue + calibration dataset; agreement metrics (Cohen's kappa), FP/FN rates.
-- RAG evaluators: retrieval precision/recall@k (deterministic, needs labelled doc IDs), citation grounding, faithfulness (judge-based, labelled as such).
-- Repeated-run stability (`--repeats N`), bootstrap confidence intervals for pass-rate deltas.
+- ✅ Trial of DeepEval and Promptfoo; roles decided in ADR-0007.
+- ✅ LLM-as-a-judge via DeepEval: versioned rubrics, structured output, untrusted-data wrapping, repeats with disagreement flag, judge fingerprint.
+- ✅ RAG generation metrics: faithfulness, answer relevancy (judge-based, labelled as such).
+- ✅ Promptfoo bridge for prompt-variant comparison.
+- ⬜ Human review queue (cases flagged `needs_human_review`, low-confidence and high-severity failures) with labels stored in AERE.
+- ⬜ Human-labelled calibration dataset (including judge-injection cases); judge–human agreement (Cohen's kappa), FP/FN rates.
+- ⬜ Pairwise comparison with position swap.
+- ⬜ Deterministic retrieval metrics: precision/recall@k (needs labelled doc IDs), citation grounding.
+- ⬜ Semantic similarity evaluator (local embedding model).
+- ⬜ Repeated-run stability of the system under test (`--repeats N`), bootstrap intervals.
+- ⬜ Promptfoo red-team generation with remote generation disabled, imported as draft (unreviewed) cases.
 
 ## Phase 3 — MCP and agent reliability
 - MCP client harness (stdio + Streamable HTTP) using the official Python SDK; contract tests for initialize, tools/list, schema validity, invalid-arg handling, timeouts, concurrency.

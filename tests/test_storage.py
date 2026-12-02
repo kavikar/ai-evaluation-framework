@@ -22,6 +22,7 @@ def test_migrations_create_schema_matching_models(db_url: str) -> None:
     for name, table in Base.metadata.tables.items():
         cols = {c["name"] for c in inspect(engine).get_columns(name)}
         assert {c.name for c in table.columns} == cols, name
+    engine.dispose()
 
 
 def test_dataset_versions_are_immutable_and_deduplicated(services: Services) -> None:

@@ -64,6 +64,9 @@ class RunMetrics(BaseModel):
     estimated_cost_usd: float | None
     cost_reported_cases: int
     cost_per_successful_task_usd: float | None
+    judge_calls: int
+    judge_estimated_cost_usd: float | None
+    needs_human_review: int
     evaluators: dict[str, EvaluatorStats]
     by_tag: dict[str, dict[str, int]]
 
@@ -113,6 +116,20 @@ def compute(results: Sequence[CaseResult]) -> RunMetrics:
             mean_score=sum(scores) / len(scores) if scores else None,
         )
 
+    judge_calls = 0
+    judge_cost: float | None = 0.0
+    review = 0
+    for r in results:
+        flagged = False
+        for er in r.evaluator_results:
+            evid = er.evidence
+            judge_calls += int(evid.get("judge_calls", 0) or 0)
+            if "judge_estimated_cost_usd" in evid:
+                c = evid["judge_estimated_cost_usd"]
+                judge_cost = None if c is None or judge_cost is None else judge_cost + float(c)
+            flagged = flagged or bool(evid.get("needs_human_review"))
+        review += flagged
+
     by_tag: dict[str, Counter[str]] = defaultdict(Counter)
     for r in results:
         for t in r.tags:
@@ -146,6 +163,9 @@ def compute(results: Sequence[CaseResult]) -> RunMetrics:
         estimated_cost_usd=total_cost,
         cost_reported_cases=len(cost_cases),
         cost_per_successful_task_usd=(total_cost / passed) if total_cost is not None and passed else None,
+        judge_calls=judge_calls,
+        judge_estimated_cost_usd=judge_cost if judge_calls else None,
+        needs_human_review=review,
         evaluators=evaluators,
         by_tag={k: dict(v) for k, v in sorted(by_tag.items())},
     )

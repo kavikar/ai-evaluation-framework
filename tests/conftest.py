@@ -46,13 +46,17 @@ def db_url(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[str]:
 
 
 @pytest.fixture
-def services(db_url: str) -> Services:
-    return Services.create(database_url=db_url)
+def services(db_url: str) -> Iterator[Services]:
+    svc = Services.create(database_url=db_url)
+    yield svc
+    svc.repo.engine.dispose()
 
 
 @pytest.fixture
-def sqlite_services(tmp_path: Path) -> Services:
-    return Services.create(database_url=f"sqlite:///{tmp_path / 'aere.db'}")
+def sqlite_services(tmp_path: Path) -> Iterator[Services]:
+    svc = Services.create(database_url=f"sqlite:///{tmp_path / 'aere.db'}")
+    yield svc
+    svc.repo.engine.dispose()
 
 
 def small_doc(**overrides: object) -> DatasetDocument:

@@ -26,6 +26,8 @@ COMPARED_METRICS = (
     "retry_rate",
     "estimated_cost_usd",
     "cost_per_successful_task_usd",
+    "judge_estimated_cost_usd",
+    "needs_human_review",
 )
 
 
@@ -104,6 +106,10 @@ def compare_runs(
         raise IncompatibleRunsError(
             "evaluator versions differ: " + ", ".join(f"{n} {b_ev[n]} -> {c_ev[n]}" for n in changed)
         )
+
+    b_judge, c_judge = baseline.config.get("judge_fingerprint"), candidate.config.get("judge_fingerprint")
+    if b_judge and c_judge and b_judge != c_judge:
+        raise IncompatibleRunsError(f"runs were scored by different judges ({b_judge} vs {c_judge})")
 
     warnings: list[str] = []
     if set(b_ev) != set(c_ev):

@@ -34,6 +34,7 @@ from aere.domain.models import (
 from aere.engine.classification import classify_evaluation, classify_provider_error
 from aere.evaluators.base import EvalContext
 from aere.evaluators.registry import EvaluatorRegistry, resolve_evaluators
+from aere.judges.judge import Judge
 from aere.metrics.pricing import PricingTable
 from aere.providers.base import Provider, ProviderError, ProviderRequest
 from aere.providers.registry import create_provider
@@ -44,6 +45,8 @@ log = logging.getLogger("aere.engine")
 ProgressFn = Callable[[int, int, CaseResult], None]
 SleepFn = Callable[[float], Awaitable[None]]
 DEFAULT_OUTPUT_TOKEN_GUESS = 512
+JUDGE_TEMPLATE_TOKENS = 1500
+JUDGE_OUTPUT_TOKENS = 300
 
 
 class RunConfigError(ValueError):
@@ -108,18 +111,41 @@ class Runner:
                 used[spec.name] = self.registry.get(spec.name).info.version
         return dict(sorted(used.items()))
 
-    def estimate_cost(self, cases: list[TestCase], config: RunConfig) -> float | None:
-        """Upper-bound-ish pre-run estimate: prompt chars/4 + max_tokens per case, one attempt."""
-        if config.provider.type == "mock":
-            return 0.0
+    def _judge_calls(self, doc: DatasetDocument, case: TestCase, config: RunConfig) -> int:
+        """Expected judge calls for one case (for the cost estimate and the judge requirement)."""
+        from aere.evaluators.model_assisted import EXPECTED_JUDGE_CALLS
+
+        calls = 0
+        for spec in resolve_evaluators(case, doc.default_evaluators, config.evaluators):
+            if self.registry.get(spec.name).requires_judge:
+                calls += EXPECTED_JUDGE_CALLS.get(spec.name, 4)
+        return calls * (config.judge.repeats if config.judge else 1)
+
+    def estimate_cost(
+        self, cases: list[TestCase], config: RunConfig, doc: DatasetDocument | None = None
+    ) -> float | None:
+        """Rough pre-run estimate for the system under test plus judge calls, one attempt each.
+
+        System under test: prompt chars/4 in, max_tokens (or 512) out per case.
+        Judge: per expected call, (prompt + response + context) chars/4 + 1,500 template tokens in, 300 out.
+        """
         out_guess = config.provider.max_tokens or DEFAULT_OUTPUT_TOKEN_GUESS
         total = 0.0
         for c in cases:
             prompt = " ".join(m.content for m in c.as_messages()) + " ".join(c.context)
-            est = self.pricing.estimate(config.provider.model, len(prompt) // 4 + 1, out_guess)
-            if est is None:
-                return None
-            total += est
+            if config.provider.type != "mock":
+                est = self.pricing.estimate(config.provider.model, len(prompt) // 4 + 1, out_guess)
+                if est is None:
+                    return None
+                total += est
+            if doc is not None and config.judge is not None and config.judge.provider.type != "mock":
+                calls = self._judge_calls(doc, c, config)
+                if calls:
+                    judge_in = len(prompt) // 4 + out_guess + JUDGE_TEMPLATE_TOKENS
+                    jest = self.pricing.estimate(config.judge.provider.model, judge_in, JUDGE_OUTPUT_TOKENS)
+                    if jest is None:
+                        return None
+                    total += calls * jest
         return total
 
     async def prepare(self, config: RunConfig, *, actor: str) -> RunInfo:
@@ -134,8 +160,11 @@ class Runner:
         if len(cases) > config.limits.max_cases:
             raise RunConfigError(f"{len(cases)} cases exceeds limits.max_cases={config.limits.max_cases}")
         evaluator_versions = self._check_evaluators(doc, cases, config)
+        judge_needed = any(self._judge_calls(doc, c, config) for c in cases)
+        if judge_needed and config.judge is None:
+            raise RunConfigError("model-assisted evaluators are used but the run has no 'judge' configuration")
 
-        estimate = self.estimate_cost(cases, config)
+        estimate = self.estimate_cost(cases, config, doc)
         limit = config.limits.max_estimated_cost_usd
         if limit is not None:
             if estimate is None:
@@ -153,6 +182,11 @@ class Runner:
             raise RunConfigError(f"provider configuration error: {exc.message}") from exc
         caps = provider.capabilities
         await provider.aclose()
+        if judge_needed and config.judge is not None:
+            try:
+                await self.provider_factory(config.judge.provider).aclose()
+            except ProviderError as exc:
+                raise RunConfigError(f"judge provider configuration error: {exc.message}") from exc
 
         snapshot: dict[str, Any] = {
             "run_config": config.model_dump(mode="json"),
@@ -161,6 +195,7 @@ class Runner:
             "case_ids": [c.id for c in cases],
             "provider_capabilities": caps.__dict__,
             "pre_run_cost_estimate_usd": estimate,
+            "judge_fingerprint": config.judge.fingerprint() if judge_needed and config.judge else None,
         }
         return await asyncio.to_thread(
             lambda: self.repo.create_run(version=version, config=snapshot, total_cases=len(cases), actor=actor)
@@ -189,8 +224,11 @@ class Runner:
         done = await asyncio.to_thread(self.repo.finished_case_ids, run_id)
         pending = [by_id[cid] for cid in run.config["case_ids"] if cid not in done and cid in by_id]
 
+        judge_provider: Provider | None = None
         try:
             provider = self.provider_factory(config.provider)
+            if config.judge is not None and run.config.get("judge_fingerprint"):
+                judge_provider = self.provider_factory(config.judge.provider)
         except ProviderError as exc:
             await asyncio.to_thread(self.repo.set_run_status, run_id, RunStatus.FAILED, error=exc.message)
             return await asyncio.to_thread(self.repo.get_run, run_id)
@@ -208,7 +246,7 @@ class Runner:
             async with sem:
                 if cancel.is_set():
                     return
-                result = await self._execute_case(run_id, case, doc, config, provider, limiter)
+                result = await self._execute_case(run_id, case, doc, config, provider, limiter, judge_provider)
                 await asyncio.to_thread(self.repo.save_result, result)
                 counter["done"] += 1
                 if progress:
@@ -251,6 +289,8 @@ class Runner:
             watcher.cancel()
             await _cancel_all(tasks)
             await provider.aclose()
+            if judge_provider is not None:
+                await judge_provider.aclose()
 
         if final == RunStatus.CANCELLED:
             await asyncio.to_thread(self._mark_unfinished_cancelled, run_id, pending)
@@ -313,6 +353,7 @@ class Runner:
         config: RunConfig,
         provider: Provider,
         limiter: RateLimiter,
+        judge_provider: Provider | None = None,
     ) -> CaseResult:
         started = utcnow()
         base = {
@@ -350,7 +391,12 @@ class Runner:
         ev_results: list[EvaluatorResult] = []
         for spec in specs:
             ev = self.registry.get(spec.name)
-            ev_results.append(ev.evaluate(EvalContext(case=case, response=resp, params=spec.params)))
+            judge = None
+            if ev.requires_judge and judge_provider is not None and config.judge is not None:
+                judge = Judge(judge_provider, config.judge, case.id, seed=config.seed, pricing=self.pricing)
+            ev_results.append(
+                await ev.aevaluate(EvalContext(case=case, response=resp, params=spec.params, judge=judge))
+            )
         status, category = classify_evaluation(ev_results)
 
         cost = (
