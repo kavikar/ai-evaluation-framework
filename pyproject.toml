@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aere"
+version = "0.1.0"
+description = "AI Evaluation & Reliability Engine: versioned datasets, evaluators, quality gates and regression reports for AI systems."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.8,<3",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "httpx>=0.27,<1",
+    "sqlalchemy>=2.0.30,<3",
+    "alembic>=1.13,<2",
+    "pyyaml>=6,<7",
+    "jsonschema>=4.23,<5",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2,<4"]
+dev = [
+    "pytest>=8",
+    "anyio>=4",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-PyYAML",
+    "types-jsonschema",
+    "psycopg[binary]>=3.2,<4",
+]
+
+[project.scripts]
+aere = "aere.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aere = ["storage/migrations/*.py", "storage/migrations/versions/*.py", "storage/alembic.ini", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "live: calls a real paid model provider; opt-in with AERE_RUN_LIVE_TESTS=1",
+    "postgres: needs AERE_TEST_POSTGRES_URL",
+]
+addopts = "-ra"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "RUF", "SIM", "ASYNC"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S311", "S314"]  # tests parse XML that AERE itself wrote
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["aere"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]

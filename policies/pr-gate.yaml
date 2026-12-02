@@ -1,0 +1,14 @@
+# Illustrative quality gate for pull requests. Thresholds are examples, not standards.
+version: 1
+name: pr-gate
+thresholds:
+  - {metric: task_success_rate, min: 0.95}
+  - {metric: evaluator_pass_rate, evaluator: json_schema, min: 1.0}
+  - {metric: evaluator_pass_rate, evaluator: tool_calls, min: 0.98}
+  - {metric: critical_failures, max: 0}
+  - {metric: tag_success_rate, tag: security, min: 1.0}
+  - {metric: latency_ms_p95, max: 2000, level: warn}
+infrastructure:
+  max_infrastructure_error_rate: 0.0
+  require_completed_run: true
+on_missing_metric: error

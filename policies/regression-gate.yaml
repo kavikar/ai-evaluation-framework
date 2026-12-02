@@ -1,0 +1,11 @@
+# Regression gate: compares a candidate run with an approved baseline.
+version: 1
+name: regression-gate
+thresholds:
+  - {metric: critical_failures, max: 0}
+regression:
+  max_decrease: {task_success_rate: 0.02}
+  max_increase: {latency_ms_p95: 500}
+  block_new_failures_with_severity: [critical, high]
+infrastructure:
+  max_infrastructure_error_rate: 0.0
