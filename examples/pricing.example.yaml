@@ -1,0 +1,7 @@
+# Example pricing file for cost estimates. The numbers below are PLACEHOLDERS, not real prices.
+# Copy this file, fill in the current published prices for the models you use, and pass it with
+# --pricing or AERE_PRICING_FILE. AERE never ships built-in prices, so it cannot silently use stale ones.
+models:
+  my-model-name:
+    input_per_million_usd: 1.00
+    output_per_million_usd: 2.00

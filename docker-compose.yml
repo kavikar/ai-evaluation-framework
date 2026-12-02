@@ -1,0 +1,33 @@
+# Local stack: AERE API + PostgreSQL.
+#   export AERE_API_KEYS="dev-admin:admin:$(printf 'change-me-to-a-long-random-key' | sha256sum | cut -d' ' -f1)"
+#   docker compose up --build
+# Then: curl -H 'X-API-Key: change-me-to-a-long-random-key' http://localhost:8000/v1/datasets
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: aere
+      POSTGRES_PASSWORD: aere-local-only
+      POSTGRES_DB: aere
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aere"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      AERE_DATABASE_URL: postgresql://aere:aere-local-only@db:5432/aere
+      AERE_API_KEYS: ${AERE_API_KEYS:?set AERE_API_KEYS, see comment at top of file}
+      AERE_ALLOWED_HOSTS: ${AERE_ALLOWED_HOSTS:-api.openai.com,host.docker.internal}
+      AERE_LOG_LEVEL: INFO
+    ports: ["127.0.0.1:8000:8000"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  pgdata:

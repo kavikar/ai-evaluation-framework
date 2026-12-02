@@ -1,0 +1,119 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: ruff format --check src tests
+      - run: mypy
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aere
+          POSTGRES_PASSWORD: aere
+          POSTGRES_DB: aere_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aere" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AERE_TEST_POSTGRES_URL: postgresql://aere:aere@localhost:5432/aere_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}", cache: pip}
+      - run: pip install -e ".[dev]"
+      - run: pytest --junitxml=reports/pytest-${{ matrix.python }}.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pytest-${{ matrix.python }}
+          path: reports/
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pip-audit && pip install .
+      - run: pip-audit --skip-editable
+
+  # Demonstrates AERE as a release gate, and proves the gate both passes and fails correctly.
+  quality-gate-demo:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      AERE_DATABASE_URL: sqlite:///.aere/ci.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install . && mkdir -p reports
+      - name: Import dataset
+        run: aere dataset import examples/payments/dataset.yaml
+      - name: Baseline run (good configuration)
+        run: |
+          aere run --dataset payments-assistant --mock-script examples/payments/mock/v1-good.yaml \
+            --label git_sha=${{ github.sha }} --set-baseline main --quiet
+      - name: PR gate on good configuration must PASS
+        run: |
+          BASE=$(aere baseline show main --json | python -c "import json,sys;print(json.load(sys.stdin)['run_id'])")
+          aere gate --run "$BASE" --policy policies/pr-gate.yaml --junit reports/gate-good.xml --github-summary
+      - name: Candidate run (regressed configuration)
+        run: |
+          aere run --dataset payments-assistant --mock-script examples/payments/mock/v2-regressed.yaml \
+            --label prompt_version=v2 --quiet --json > reports/candidate.json
+      - name: Regression gate on regressed configuration must FAIL with exit code 1
+        run: |
+          CAND=$(python -c "import json;print(json.load(open('reports/candidate.json'))['run']['id'])")
+          set +e
+          aere gate --run "$CAND" --policy policies/regression-gate.yaml --baseline baseline:main \
+            --junit reports/gate-regressed.xml --json-out reports/gate-regressed.json --github-summary
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then echo "expected gate exit 1, got $code"; exit 1; fi
+          echo "Gate correctly blocked the regressed configuration."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aere-demo-reports
+          path: reports/
+
+  docker:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t aere:ci .
+      - name: Smoke test the image (non-root, CLI works, mock run)
+        run: |
+          test "$(docker run --rm --entrypoint id aere:ci -u)" = "10001"
+          docker run --rm aere:ci --version
+          docker run --rm -v "$PWD/examples:/examples:ro" --entrypoint sh aere:ci -c \
+            "aere dataset import /examples/payments/dataset.yaml && aere run --dataset payments-assistant --mock-script /examples/payments/mock/v1-good.yaml -q"

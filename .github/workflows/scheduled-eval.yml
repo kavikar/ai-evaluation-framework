@@ -1,0 +1,54 @@
+name: scheduled-evaluation
+
+# Nightly full deterministic suite. Live-provider evaluation runs only when started by hand
+# with live=true AND the repository has the OPENAI_API_KEY secret. It never runs on a schedule,
+# so it cannot spend money unattended.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also run the opt-in live provider test (costs money)"
+        type: boolean
+        default: false
+      live_model:
+        description: "Model name for the live test"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic:
+    runs-on: ubuntu-latest
+    env:
+      AERE_DATABASE_URL: sqlite:///.aere/nightly.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install .
+      - run: aere dataset import examples/payments/dataset.yaml
+      - run: aere run --dataset payments-assistant --mock-script examples/payments/mock/v1-good.yaml --quiet --json > run.json
+      - run: |
+          RUN=$(python -c "import json;print(json.load(open('run.json'))['run']['id'])")
+          aere gate --run "$RUN" --policy policies/pr-gate.yaml --junit reports/nightly.xml --json-out reports/nightly.json --github-summary
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: nightly-reports, path: reports/}
+
+  live:
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    runs-on: ubuntu-latest
+    env:
+      AERE_RUN_LIVE_TESTS: "1"
+      AERE_LIVE_MODEL: ${{ inputs.live_model }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -e ".[dev]"
+      - run: pytest -m live -v

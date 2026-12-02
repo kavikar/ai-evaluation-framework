@@ -1,0 +1,33 @@
+# Example GitLab CI pipeline for gating a project with AERE.
+# NOT executed by this repository (it is hosted on GitHub). Copy into your project's
+# .gitlab-ci.yml and adjust paths. Exit codes: 0 PASS, 1 FAIL (quality), 2 usage error, 3 ERROR (infra).
+
+stages: [evaluate]
+
+variables:
+  AERE_DATABASE_URL: "sqlite:///.aere/ci.db"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+.aere:
+  image: python:3.12-slim
+  cache: {paths: [.cache/pip]}
+  before_script:
+    - pip install "aere @ git+https://github.com/kavikar/ai-evaluation-framework.git"
+    - aere dataset import evals/dataset.yaml
+
+ai-quality-gate:
+  extends: .aere
+  stage: evaluate
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [prompts/**/*, evals/**/*, src/**/*]
+  script:
+    - aere run --dataset my-assistant --provider-config evals/provider.yaml --quiet --json > run.json
+    - RUN=$(python -c "import json;print(json.load(open('run.json'))['run']['id'])")
+    - aere gate --run "$RUN" --policy evals/pr-gate.yaml --junit gate.xml --markdown gate.md
+  allow_failure:
+    exit_codes: [3]   # infrastructure problems do not block the MR, but are shown as warnings
+  artifacts:
+    when: always
+    reports: {junit: gate.xml}
+    paths: [gate.md, run.json]

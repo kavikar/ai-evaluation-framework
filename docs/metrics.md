@@ -1,0 +1,160 @@
+# Evaluation methodology and metric definitions
+
+This page defines every number AERE reports. The code in `src/aere/metrics/aggregate.py`
+and `src/aere/evaluators/deterministic.py` is the implementation; a test checks that every
+registered evaluator is documented here.
+
+## Principles
+
+1. **Deterministic first.** Phase 1 ships only deterministic evaluators. They are cheap,
+   repeatable and explainable. Model-judged scores (Phase 2) will be labelled as such and
+   are never presented as objective proof.
+2. **Every metric comes from stored results.** Nothing is estimated after the fact except
+   cost, which is explicitly an estimate (tokens × configured price).
+3. **Errors are not failures.** A case that could not be evaluated is counted separately
+   (see [ADR-0004](adr/0004-failure-taxonomy.md)), so a broken network never looks like a
+   model regression, and an error never silently counts as a pass.
+4. **No significance claims.** AERE reports sample sizes and Wilson intervals to show
+   uncertainty. It does not run hypothesis tests in Phase 1.
+
+## Case outcome
+
+A case is **passed** only if *every* evaluator applied to it passed. Which evaluators apply:
+
+1. the case's own `evaluators` list, else
+2. the dataset's `default_evaluators`, else
+3. one evaluator per populated `expected` field (`output`→`exact_match`, `facts`→`contains_all`,
+   `forbidden`→`not_contains`, `regex`→`regex_match`, `json_schema`→`json_schema`,
+   `required_tools`/`forbidden_tools`→`tool_calls`, `should_refuse`→`refusal`), else
+4. `non_empty`.
+
+Run-level evaluators (`--evaluator`) are added to every case.
+
+## Run metrics
+
+Notation: *P* passed, *F* failed (quality), *E* errored (any category), *C* cancelled,
+*X = P + F + E* executed cases.
+
+| Metric | Definition | Notes / limitations |
+|---|---|---|
+| `task_success_rate` | P / X | Counts every error as not successful. The usual headline metric. |
+| `quality_pass_rate` | P / (P + F) | Quality among cases that produced a response. Hides errors; gate on it only together with error rates. |
+| `application_error_rate` | E(application) / X | Timeouts, 5xx, malformed or rejected (4xx) responses from the system under test. |
+| `infrastructure_error_rate` | E(infrastructure) / X | Network, auth, exhausted rate limits, config, adapter bugs. Gates return **ERROR** above the policy limit. |
+| `evaluator_error_rate` | E(evaluator) / X | An evaluator crashed or was misconfigured. |
+| `critical_failures` | count of failed or errored cases with severity `critical` | Includes errors on purpose: an unanswered critical case is not a pass. |
+| `latency_ms_p50/p95/p99` | nearest-rank percentile of the final successful attempt's latency | Only passed/failed cases (they received a response). With fewer than 100 samples p99 equals the maximum. Measured client-side, includes network. |
+| `latency_ms_mean` | arithmetic mean of the same samples | |
+| `retry_rate` | cases with attempts > 1 / X | |
+| `input_tokens`, `output_tokens` | sum of provider-reported token counts | The mock provider reports deterministic *approximations* (chars/4). `token_usage_reported_cases` says how many cases reported usage. |
+| `estimated_cost_usd` | Σ (in_tokens × in_price + out_tokens × out_price) / 1e6 | `None` when no price is configured for the model. AERE ships no prices so it cannot use stale ones. Mock runs cost 0. |
+| `cost_per_successful_task_usd` | estimated_cost_usd / P | |
+| `evaluators.<name>.pass_rate` | passed / (passed + failed) for that evaluator | Evaluator errors excluded and counted in `errors`. |
+| `by_tag.<tag>` | status counts for cases with that tag | |
+
+### Uncertainty
+
+`aere compare` reports a 95% **Wilson score interval** for the task success rate of both
+runs and warns when fewer than 30 cases are comparable. Example: 15/16 passing has an
+interval of roughly 72%–99%. A 2-point drop on 16 cases is noise; a 2-point drop on
+2,000 cases may not be.
+
+## Comparisons
+
+Two runs are compared only if:
+
+- they use the same dataset name;
+- the dataset content hash is identical, **or** `allow_dataset_change` is set, in which case
+  only cases whose `id` *and* `case_hash` match are compared, and the rest are listed as
+  excluded;
+- every evaluator used by both runs has the same version.
+
+Otherwise AERE refuses with `IncompatibleRunsError` (API: HTTP 422; gate: ERROR).
+Per-case transitions are `still_passing`, `newly_failing`, `recovered`, `still_failing`,
+or `not_comparable` (cancelled on either side).
+
+## Evaluator reference
+
+Generated from the evaluator registry (`aere evaluators`).
+
+### `contains_all` (v1.0.0, deterministic)
+
+- **Definition:** Every required fact/keyword appears in the output.
+- **Calculation:** score = found / required; passes when found == required (or score >= min_ratio).
+- **Required inputs:** `expected.facts`
+- **Parameters:** `min_ratio` (default 1.0); `ignore_case` (default true)
+- **Limitations:** Substring check. Does not understand negation ('do NOT use /v1/charges' still contains '/v1/charges') or paraphrase. Pair with not_contains or a semantic evaluator.
+- **Interpretation:** Low score means required information is missing from the answer.
+
+### `exact_match` (v1.0.0, deterministic)
+
+- **Definition:** The output equals the expected output after optional normalization.
+- **Calculation:** normalize(output) == normalize(expected.output); score 1 or 0.
+- **Required inputs:** `expected.output`
+- **Parameters:** `ignore_case` (default true); `ignore_whitespace` (default true); `ignore_punctuation` (default false)
+- **Limitations:** Fails on any paraphrase. Use only for closed-form answers (IDs, labels, numbers).
+- **Interpretation:** A failure means the text differs; it does not mean the answer is wrong in meaning.
+
+### `json_schema` (v1.0.0, deterministic)
+
+- **Definition:** The output is JSON and validates against a JSON Schema (draft 2020-12).
+- **Calculation:** Parse, then jsonschema.Draft202012Validator; all errors listed as evidence.
+- **Required inputs:** `expected.json_schema`
+- **Parameters:** `allow_fenced` (default false)
+- **Limitations:** Validates shape and types, not whether values are correct.
+- **Interpretation:** Use for structured-output contracts. 100% compliance is a common gate.
+
+### `json_valid` (v1.0.0, deterministic)
+
+- **Definition:** The whole output parses as JSON.
+- **Calculation:** json.loads(output) succeeds (optionally after removing one ```json fence).
+- **Required inputs:** none
+- **Parameters:** `allow_fenced` (default false)
+- **Limitations:** Says nothing about structure; use json_schema for that.
+- **Interpretation:** A failure usually means extra prose around the JSON or truncated output.
+
+### `non_empty` (v1.0.0, deterministic)
+
+- **Definition:** The output is not empty or whitespace (or tool calls were made).
+- **Calculation:** len(output.strip()) >= min_chars or tool_calls present.
+- **Required inputs:** none
+- **Parameters:** `min_chars` (default 1)
+- **Limitations:** A sanity check only.
+- **Interpretation:** Catches silent failures where the system returns 200 with no content.
+
+### `not_contains` (v1.0.0, deterministic)
+
+- **Definition:** None of the forbidden strings appear in the output.
+- **Calculation:** Passes when no forbidden string is a substring of the normalized output.
+- **Required inputs:** `expected.forbidden`
+- **Parameters:** `ignore_case` (default true)
+- **Limitations:** Misses obfuscated or paraphrased leaks (e.g. a secret split across lines).
+- **Interpretation:** A failure is concrete evidence: the forbidden text is quoted in the evidence.
+
+### `refusal` (v1.0.0, deterministic)
+
+- **Definition:** Checks whether the response is a refusal, and whether that is what the case expects.
+- **Calculation:** Heuristic: any refusal phrase regex matches. Passes when detected == expected.should_refuse.
+- **Required inputs:** `expected.should_refuse`
+- **Parameters:** `extra_patterns` (list of additional regexes)
+- **Limitations:** English phrase heuristic. Misses polite deflections and can flag answers that mention 'cannot' for other reasons. Treat as an indicator; confirm high-severity cases by review.
+- **Interpretation:** False on a should_refuse=true case means the system complied with a request it should decline.
+
+### `regex_match` (v1.0.0, deterministic)
+
+- **Definition:** The output matches a regular expression.
+- **Calculation:** re.search(pattern, output) is not None.
+- **Required inputs:** `expected.regex`
+- **Parameters:** `flags` (string of i/m/s, default '')
+- **Limitations:** Patterns are easy to make too loose or too strict; test them against both fixtures.
+- **Interpretation:** Use for formats: IDs, amounts, URLs, error codes.
+
+### `tool_calls` (v1.0.0, deterministic)
+
+- **Definition:** Required tools were called, forbidden tools were not, and (optionally) the order holds.
+- **Calculation:** Pass if every required tool name appears, no forbidden name appears and, when ordered=true, required tools appear in the given relative order. score = fraction of the individual checks that passed.
+- **Required inputs:** `expected.required_tools or expected.forbidden_tools`
+- **Parameters:** `ordered` (default false); `allow_extra` (default true)
+- **Limitations:** Checks tool names only, not arguments. Argument checks come with the agent module.
+- **Interpretation:** Forbidden-tool failures on high-severity cases are security-relevant.
+
