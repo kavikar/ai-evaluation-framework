@@ -164,7 +164,11 @@ def markdown_report(
             "estimated_cost_usd",
         ):
             d = comparison.metrics[name]
-            lines.append(f"| {name} | {_num(d.baseline)} | {_num(d.candidate)} | {_num(d.delta)} |")
+            if name.endswith("_rate"):
+                delta = "n/a" if d.delta is None else f"{d.delta * 100:+.1f} pts"
+                lines.append(f"| {name} | {_pct(d.baseline)} | {_pct(d.candidate)} | {delta} |")
+            else:
+                lines.append(f"| {name} | {_num(d.baseline)} | {_num(d.candidate)} | {_num(d.delta)} |")
         lines.append("")
         if comparison.newly_failing:
             lines.append(

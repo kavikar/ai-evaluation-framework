@@ -30,6 +30,14 @@ Decisions on ambiguous cases:
   not that the model is worse.
 - **429 after retries is infrastructure.** Rate limiting is a capacity problem of
   the test setup.
+- **Other 4xx (400, 404, 422) are application failures.** For LLM APIs these are
+  most often prompt-dependent (for example, context length exceeded). This is the
+  weakest call in the table: a malformed request template is our fault. The error
+  `kind` (`bad_request`) and status code are stored, so a reviewer can tell them apart.
+- **An unexpected exception from a provider adapter is infrastructure** (`kind:
+  internal`). It is a bug on our side, logged with a traceback, and never hidden.
+
+These two rows were added during Phase 1 implementation.
 
 Gate outcomes follow from this: `ERROR` (exit 3) when the infrastructure error
 rate exceeds the policy limit, otherwise `PASS` (0) or `FAIL` (1).

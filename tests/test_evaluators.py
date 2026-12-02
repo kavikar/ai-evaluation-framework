@@ -175,3 +175,11 @@ def test_resolve_precedence_and_dedup() -> None:
     ] == ["non_empty", "json_valid"]
     bare = TestCase(id="y", input="q")
     assert [s.name for s in resolve_evaluators(bare, [], [])] == ["non_empty"]
+
+
+def test_every_evaluator_is_documented_in_methodology() -> None:
+    from tests.conftest import ROOT
+
+    text = (ROOT / "docs" / "metrics.md").read_text()
+    for info in REG.infos():
+        assert f"`{info.name}` (v{info.version}" in text, f"docs/metrics.md is missing {info.name} v{info.version}"

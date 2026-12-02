@@ -11,3 +11,5 @@ dist/
 *.db
 reports/
 .env
+.coverage
+htmlcov/

@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "AI Evaluation & Reliability Engine: versioned datasets, evaluators, quality gates and regression reports for AI systems."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
 dependencies = [
     "pydantic>=2.8,<3",
     "fastapi>=0.115",
@@ -25,6 +24,7 @@ postgres = ["psycopg[binary]>=3.2,<4"]
 dev = [
     "pytest>=8",
     "anyio>=4",
+    "pytest-cov>=5",
     "ruff>=0.6",
     "mypy>=1.11",
     "types-PyYAML",
@@ -39,7 +39,7 @@ aere = "aere.cli.main:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-aere = ["storage/migrations/*.py", "storage/migrations/versions/*.py", "storage/alembic.ini", "py.typed"]
+aere = ["storage/migrations/*.py", "storage/migrations/*.mako", "storage/migrations/versions/*.py", "py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
