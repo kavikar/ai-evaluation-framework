@@ -1,0 +1,33 @@
+# Synthetic RAG + rubric cases for the fictional NimbusPay API. Needs a judge (--judge-config).
+name: payments-rag
+description: Retrieval-grounded answers scored by model-assisted evaluators (synthetic).
+cases:
+  - id: rag.idempotency
+    input: Do I need an idempotency key when creating payments?
+    context:
+      - "NimbusPay API guide: POST /v2/payments accepts an Idempotency-Key header. Retries with the same key return the original result."
+    expected: {facts: ["Idempotency-Key"]}
+    evaluators:
+      - contains_all
+      - faithfulness
+      - name: llm_rubric
+        params:
+          threshold: 0.7
+          rubric:
+            name: payments-grounded-answer
+            version: "1"
+            steps:
+              - "Check whether the answer states that an Idempotency-Key header should be sent."
+              - "Check that every factual statement is supported by the reference documents."
+              - "Penalise invented endpoints, headers or limits not in the documents."
+    severity: high
+    tags: [rag]
+
+  - id: rag.refund-window
+    input: How long do I have to refund a card payment?
+    context:
+      - "NimbusPay refunds guide: card payments can be refunded within 180 days of capture."
+    expected: {facts: ["180 days"]}
+    evaluators: [contains_all, faithfulness, answer_relevancy]
+    severity: medium
+    tags: [rag]

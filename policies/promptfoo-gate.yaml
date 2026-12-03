@@ -1,0 +1,12 @@
+# Gate for runs imported from Promptfoo. Promptfoo checks are named promptfoo:<aere evaluator>
+# because they are Promptfoo's implementations, not AERE's. Tool-call and refusal checks are not
+# exported to Promptfoo, so this policy cannot gate on them; keep the AERE-native gate for those.
+version: 1
+name: promptfoo-gate
+thresholds:
+  - {metric: task_success_rate, min: 0.95}
+  - {metric: evaluator_pass_rate, evaluator: "promptfoo:json_schema", min: 1.0}
+  - {metric: critical_failures, max: 0}
+infrastructure:
+  max_infrastructure_error_rate: 0.0
+on_missing_metric: error

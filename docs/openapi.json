@@ -1746,6 +1746,22 @@
               }
             ],
             "title": "Error"
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "evaluator",
+                  "infrastructure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category",
+            "description": "infrastructure = the judge could not be reached; evaluator = our bug/config"
           }
         },
         "type": "object",
@@ -2188,6 +2204,43 @@
         ],
         "title": "Issue"
       },
+      "JudgeConfig": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ProviderConfig"
+          },
+          "repeats": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Repeats",
+            "description": "Score each case N times and use the median.",
+            "default": 1
+          },
+          "max_spread": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Max Spread",
+            "description": "Flag needs_human_review when max-min score across repeats exceeds this.",
+            "default": 0.2
+          },
+          "timeout_seconds": {
+            "type": "number",
+            "maximum": 600.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Timeout Seconds",
+            "default": 60.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "JudgeConfig",
+        "description": "Model used by model-assisted evaluators (ADR-0007). Called through AERE's provider adapters."
+      },
       "Message": {
         "properties": {
           "role": {
@@ -2495,6 +2548,17 @@
           },
           "limits": {
             "$ref": "#/components/schemas/ExecutionLimits"
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when model-assisted evaluators are used."
           },
           "seed": {
             "type": "integer",
@@ -2847,6 +2911,25 @@
             ],
             "title": "Cost Per Successful Task Usd"
           },
+          "judge_calls": {
+            "type": "integer",
+            "title": "Judge Calls"
+          },
+          "judge_estimated_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge Estimated Cost Usd"
+          },
+          "needs_human_review": {
+            "type": "integer",
+            "title": "Needs Human Review"
+          },
           "evaluators": {
             "additionalProperties": {
               "$ref": "#/components/schemas/EvaluatorStats"
@@ -2894,6 +2977,9 @@
           "estimated_cost_usd",
           "cost_reported_cases",
           "cost_per_successful_task_usd",
+          "judge_calls",
+          "judge_estimated_cost_usd",
+          "needs_human_review",
           "evaluators",
           "by_tag"
         ],

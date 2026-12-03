@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "AI Evaluation & Reliability Engine: versioned datasets, evaluators, quality gates and regression reports for AI systems."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "pydantic>=2.8,<3",
     "fastapi>=0.115",
@@ -21,6 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2,<4"]
+deepeval = ["deepeval>=4.3,<5"]
 dev = [
     "pytest>=8",
     "anyio>=4",
@@ -30,6 +33,7 @@ dev = [
     "types-PyYAML",
     "types-jsonschema",
     "psycopg[binary]>=3.2,<4",
+    "deepeval>=4.3,<5",
 ]
 
 [project.scripts]
@@ -47,7 +51,8 @@ markers = [
     "live: calls a real paid model provider; opt-in with AERE_RUN_LIVE_TESTS=1",
     "postgres: needs AERE_TEST_POSTGRES_URL",
 ]
-addopts = "-ra"
+# DeepEval installs pytest plugins; AERE uses anyio and does not want them in its own test run.
+addopts = "-ra -p no:deepeval -p no:asyncio -p no:rerunfailures -p no:repeat -p no:xdist"
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 
 [tool.ruff]

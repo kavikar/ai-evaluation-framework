@@ -52,6 +52,11 @@ class OpenAICompatibleProvider(Provider):
         payload["seed"] = seed
         if self._tools:
             payload["tools"] = self._tools
+        if request.response_schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": request.schema_name or "response", "schema": request.response_schema},
+            }
         return payload
 
     async def generate(self, request: ProviderRequest) -> ProviderResponse:

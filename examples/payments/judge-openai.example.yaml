@@ -1,0 +1,9 @@
+# Real judge via an OpenAI-compatible API. Costs money: set --max-cost and a pricing file.
+# Use a different model family from the system under test to reduce self-preference bias.
+provider:
+  type: openai_compatible
+  model: <judge-model-name>
+  api_key_env: OPENAI_API_KEY
+  temperature: 0
+repeats: 3          # median of 3; flags needs_human_review when scores spread > max_spread
+max_spread: 0.2

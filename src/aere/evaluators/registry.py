@@ -47,6 +47,12 @@ def default_registry() -> EvaluatorRegistry:
     reg = EvaluatorRegistry()
     for cls in (ExactMatch, ContainsAll, NotContains, RegexMatch, JSONValid, JSONSchema, ToolCalls, Refusal, NonEmpty):
         reg.register(cls())
+    # Model-assisted evaluators are always registered so datasets validate; they fail with a clear
+    # message at run time if DeepEval is not installed (ADR-0007).
+    from aere.evaluators.model_assisted import MODEL_ASSISTED
+
+    for ma in MODEL_ASSISTED:
+        reg.register(ma())
     return reg
 
 

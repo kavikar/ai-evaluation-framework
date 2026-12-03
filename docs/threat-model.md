@@ -40,6 +40,11 @@ flowchart LR
 | T11 | Repudiation | all | Audit events with actor for imports, edits, approvals, cancels | Actor for CLI is self-declared |
 | T12 | Injection (SQL) | DB | SQLAlchemy parameterized queries only | — |
 
+| T13 | Prompt injection against the judge (response tells the judge to give a high score) | judge | Untrusted-data wrapping with neutralised delimiters; fixed rubric steps; repeats + disagreement flag; judge from another model family | Not eliminated. Must be measured with injection cases in a labelled calibration set (not built yet) |
+| T14 | Third-party telemetry from evaluation tools | DeepEval, Promptfoo | Opt-out env vars set by AERE / documented; DeepEval verified silent with opt-out | Promptfoo still sends one "telemetry disabled" event per run (see docs/promptfoo.md); block egress where required |
+| T15 | Test content sent to a vendor by red-team generation | Promptfoo | `PROMPTFOO_DISABLE_REMOTE_GENERATION=true` in all AERE instructions and CI | A user running Promptfoo by hand without it |
+| T16 | Judge spend | judge | Judge calls included in pre-run estimate and `--max-cost`; judge must be configured explicitly | Estimate uses observed call counts per metric; DeepEval changes can alter them |
+
 ## Out of scope for Phase 1
 
 - Executing generated code (Phase 4; needs a sandbox, not the host).

@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from aere.domain.models import EvaluatorResult, ProviderResponse, TestCase
+
+if TYPE_CHECKING:
+    from aere.judges.judge import Judge
 
 
 class EvaluatorConfigError(ValueError):
@@ -37,10 +40,16 @@ class EvalContext:
     case: TestCase
     response: ProviderResponse
     params: dict[str, Any]
+    judge: Judge | None = None
 
 
 class Evaluator(abc.ABC):
     info: ClassVar[EvaluatorInfo]
+    requires_judge: ClassVar[bool] = False
+
+    async def aevaluate(self, ctx: EvalContext) -> EvaluatorResult:
+        """Async entry point used by the runner. Deterministic evaluators just run synchronously."""
+        return self.evaluate(ctx)
 
     def evaluate(self, ctx: EvalContext) -> EvaluatorResult:
         """Run ``check`` and wrap the outcome. Exceptions become evaluator errors, never passes."""
@@ -59,9 +68,13 @@ class Evaluator(abc.ABC):
             evidence=evidence,
         )
 
-    def _error(self, message: str) -> EvaluatorResult:
+    def _error(self, message: str, category: Literal["evaluator", "infrastructure"] = "evaluator") -> EvaluatorResult:
         return EvaluatorResult(
-            evaluator=self.info.name, evaluator_version=self.info.version, passed=None, error=message
+            evaluator=self.info.name,
+            evaluator_version=self.info.version,
+            passed=None,
+            error=message,
+            error_category=category,
         )
 
     @abc.abstractmethod

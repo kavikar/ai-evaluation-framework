@@ -22,7 +22,10 @@ def classify_provider_error(kind: ProviderErrorKind) -> FailureCategory:
 
 
 def classify_evaluation(results: list[EvaluatorResult]) -> tuple[CaseStatus, FailureCategory | None]:
-    if any(r.passed is None for r in results):
+    errors = [r for r in results if r.passed is None]
+    if errors:
+        if all(r.error_category == "infrastructure" for r in errors):
+            return CaseStatus.ERROR, FailureCategory.INFRASTRUCTURE  # e.g. judge unavailable
         return CaseStatus.ERROR, FailureCategory.EVALUATOR
     if all(r.passed for r in results):
         return CaseStatus.PASSED, None

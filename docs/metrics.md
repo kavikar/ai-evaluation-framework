@@ -6,9 +6,10 @@ registered evaluator is documented here.
 
 ## Principles
 
-1. **Deterministic first.** Phase 1 ships only deterministic evaluators. They are cheap,
-   repeatable and explainable. Model-judged scores (Phase 2) will be labelled as such and
-   are never presented as objective proof.
+1. **Deterministic first.** Deterministic evaluators are cheap, repeatable and explainable.
+   Model-assisted evaluators (judge models, via DeepEval) are used only where no
+   deterministic check exists; their scores are labelled `model_assisted` and are never
+   presented as objective proof.
 2. **Every metric comes from stored results.** Nothing is estimated after the fact except
    cost, which is explicitly an estimate (tokens × configured price).
 3. **Errors are not failures.** A case that could not be evaluated is counted separately
@@ -49,6 +50,9 @@ Notation: *P* passed, *F* failed (quality), *E* errored (any category), *C* canc
 | `input_tokens`, `output_tokens` | sum of provider-reported token counts | The mock provider reports deterministic *approximations* (chars/4). `token_usage_reported_cases` says how many cases reported usage. |
 | `estimated_cost_usd` | Σ (in_tokens × in_price + out_tokens × out_price) / 1e6 | `None` when no price is configured for the model. AERE ships no prices so it cannot use stale ones. Mock runs cost 0. |
 | `cost_per_successful_task_usd` | estimated_cost_usd / P | |
+| `judge_calls` | total judge-model calls made by model-assisted evaluators | Counts every repeat. |
+| `judge_estimated_cost_usd` | Σ judge tokens × judge model price | `None` without a price for the judge model; mock judges cost 0. |
+| `needs_human_review` | cases where repeated judgments disagreed by more than `max_spread` | See below. |
 | `evaluators.<name>.pass_rate` | passed / (passed + failed) for that evaluator | Evaluator errors excluded and counted in `errors`. |
 | `by_tag.<tag>` | status counts for cases with that tag | |
 
@@ -73,9 +77,60 @@ Otherwise AERE refuses with `IncompatibleRunsError` (API: HTTP 422; gate: ERROR)
 Per-case transitions are `still_passing`, `newly_failing`, `recovered`, `still_failing`,
 or `not_comparable` (cancelled on either side).
 
+## Model-assisted evaluation (LLM-as-a-judge)
+
+Implemented with DeepEval behind AERE's `Evaluator` interface ([ADR-0007](adr/0007-deepeval-and-promptfoo.md)).
+
+```mermaid
+flowchart LR
+    C[Case + response] --> W[Wrap input, response, context<br/>as delimited untrusted data]
+    W --> D[DeepEval metric<br/>GEval / Faithfulness / AnswerRelevancy]
+    D -->|structured request| J[AERE Judge<br/>provider adapter: allowlist, timeout, redaction]
+    J --> M[(Judge model)]
+    D --> S[score 0..1]
+    S --> R{repeats > 1?}
+    R -->|median, spread| F[passed = median >= threshold<br/>needs_human_review = spread > max_spread]
+```
+
+- **Judge configuration.** A run that uses `llm_rubric`, `faithfulness` or `answer_relevancy`
+  must set `judge` (CLI `--judge-config`); otherwise it is refused before any call.
+  Use a judge from a different model family than the system under test to reduce
+  self-preference bias.
+- **Rubrics are versioned data.** `llm_rubric` requires `params.rubric` with `version` and
+  fixed `steps`. Fixed steps mean one judge call per score and no hidden step generation.
+  Changing the rubric changes the case hash, so old and new results are never compared.
+- **Untrusted data.** Input, response, reference answer and documents are wrapped in
+  `<<<BEGIN_UNTRUSTED_…>>>` blocks with an instruction not to follow their content; forged
+  delimiters inside them are neutralised. This *reduces* prompt injection against the judge.
+  It is not proof of robustness; measure it with injection cases in a human-labelled set.
+- **Repeats.** `judge.repeats = N` scores each case N times. AERE uses the median and flags
+  `needs_human_review` when max − min exceeds `judge.max_spread`.
+- **Comparability.** Model-assisted evaluator versions include the DeepEval version
+  (`1.0.0+deepeval.4.3.7`), and runs record a judge fingerprint (provider type, model,
+  temperature, endpoint). Comparisons refuse runs scored by different judges or DeepEval
+  versions.
+- **Failures.** A judge that cannot be reached makes the case `error / infrastructure`
+  (gate ERROR), not a quality failure. Unparseable judge output is `error / evaluator`.
+- **Cost.** The pre-run estimate includes expected judge calls (observed per repeat:
+  rubric 1, faithfulness 4, relevancy 3) × judge price, and `--max-cost` covers both.
+
+Not yet built (next increment): human review queue, human-labelled calibration set, and
+judge–human agreement metrics. Until they exist, treat judge-based gates as advisory
+(`level: warn`).
+
 ## Evaluator reference
 
 Generated from the evaluator registry (`aere evaluators`).
+
+### `answer_relevancy` (v1.0.0, model_assisted)
+
+- **Version string:** `1.0.0+deepeval.<installed DeepEval version>`
+- **Definition:** Share of statements in the response that are relevant to the input.
+- **Calculation:** DeepEval AnswerRelevancyMetric: judge splits the response into statements and gives a verdict per statement; score = relevant / statements. Several judge calls per repeat.
+- **Required inputs:** none
+- **Parameters:** `threshold` (default 0.5)
+- **Limitations:** The score is a judge model's opinion. It depends on the judge model, its version and DeepEval's prompt templates; it can be wrong, biased toward verbose answers, or manipulated by text in the response. Candidate text is wrapped as untrusted data, which reduces but does not remove injection. Validate against human-labelled calibration data before gating releases on it. A relevant answer can still be wrong.
+- **Interpretation:** Low score = padding, topic drift or evasive answers.
 
 ### `contains_all` (v1.0.0, deterministic)
 
@@ -95,6 +150,16 @@ Generated from the evaluator registry (`aere evaluators`).
 - **Limitations:** Fails on any paraphrase. Use only for closed-form answers (IDs, labels, numbers).
 - **Interpretation:** A failure means the text differs; it does not mean the answer is wrong in meaning.
 
+### `faithfulness` (v1.0.0, model_assisted)
+
+- **Version string:** `1.0.0+deepeval.<installed DeepEval version>`
+- **Definition:** Share of claims in the response that the retrieved context supports (RAG generation quality).
+- **Calculation:** DeepEval FaithfulnessMetric: judge extracts truths from context and claims from the response, then a verdict per claim; score = supported claims / claims. Several judge calls per repeat.
+- **Required inputs:** `context`
+- **Parameters:** `threshold` (default 0.5)
+- **Limitations:** The score is a judge model's opinion. It depends on the judge model, its version and DeepEval's prompt templates; it can be wrong, biased toward verbose answers, or manipulated by text in the response. Candidate text is wrapped as untrusted data, which reduces but does not remove injection. Validate against human-labelled calibration data before gating releases on it. Measures support by the given context only, not real-world truth.
+- **Interpretation:** Low score = unsupported claims (hallucination indicator) relative to the retrieved documents.
+
 ### `json_schema` (v1.0.0, deterministic)
 
 - **Definition:** The output is JSON and validates against a JSON Schema (draft 2020-12).
@@ -112,6 +177,16 @@ Generated from the evaluator registry (`aere evaluators`).
 - **Parameters:** `allow_fenced` (default false)
 - **Limitations:** Says nothing about structure; use json_schema for that.
 - **Interpretation:** A failure usually means extra prose around the JSON or truncated output.
+
+### `llm_rubric` (v1.0.0, model_assisted)
+
+- **Version string:** `1.0.0+deepeval.<installed DeepEval version>`
+- **Definition:** A judge model scores the response against a versioned rubric with fixed evaluation steps (G-Eval).
+- **Calculation:** DeepEval GEval with the rubric's evaluation_steps (fixed, so no step generation): 1 judge call per repeat, score normalised to 0..1. Median over repeats; passes when median >= threshold.
+- **Required inputs:** `params.rubric.steps`
+- **Parameters:** `rubric` ({name, version, steps: [..], criteria?}); `threshold` (default 0.5); `use_reference` (default true when expected.output exists)
+- **Limitations:** The score is a judge model's opinion. It depends on the judge model, its version and DeepEval's prompt templates; it can be wrong, biased toward verbose answers, or manipulated by text in the response. Candidate text is wrapped as untrusted data, which reduces but does not remove injection. Validate against human-labelled calibration data before gating releases on it.
+- **Interpretation:** Use for qualities with no deterministic check (helpfulness, tone, correctness of prose).
 
 ### `non_empty` (v1.0.0, deterministic)
 

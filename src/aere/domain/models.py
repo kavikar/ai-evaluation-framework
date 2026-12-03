@@ -260,6 +260,22 @@ class ExecutionLimits(BaseModel):
     )
 
 
+class JudgeConfig(BaseModel):
+    """Model used by model-assisted evaluators (ADR-0007). Called through AERE's provider adapters."""
+
+    model_config = ConfigDict(extra="forbid")
+    provider: ProviderConfig
+    repeats: int = Field(default=1, ge=1, le=10, description="Score each case N times and use the median.")
+    max_spread: float = Field(
+        default=0.2, ge=0, le=1, description="Flag needs_human_review when max-min score across repeats exceeds this."
+    )
+    timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+
+    def fingerprint(self) -> str:
+        p = self.provider
+        return f"{p.type}:{p.model or '-'}:t={p.temperature}:{p.base_url or 'default'}"
+
+
 class RunConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     dataset: str
@@ -269,6 +285,7 @@ class RunConfig(BaseModel):
         default_factory=list, description="Applied to every case, in addition to case evaluators."
     )
     limits: ExecutionLimits = Field(default_factory=ExecutionLimits)
+    judge: JudgeConfig | None = Field(default=None, description="Required when model-assisted evaluators are used.")
     seed: int = 0
     tags: list[str] = Field(default_factory=list, description="Only run cases with any of these tags.")
     labels: dict[str, str] = Field(
@@ -292,6 +309,9 @@ class EvaluatorResult(BaseModel):
     reason: str = ""
     evidence: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
+    error_category: Literal["evaluator", "infrastructure"] | None = Field(
+        default=None, description="infrastructure = the judge could not be reached; evaluator = our bug/config"
+    )
 
 
 class CaseResult(BaseModel):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass, field
+from typing import Any
 
 from aere.domain.models import (
     ErrorInfo,
@@ -52,6 +53,9 @@ class ProviderRequest:
     context: list[str] = field(default_factory=list)
     attempt: int = 1
     seed: int = 0
+    # Structured output: a JSON schema the response must follow, and its name (e.g. a judge's "ReasonScore").
+    response_schema: dict[str, Any] | None = None
+    schema_name: str | None = None
 
 
 @dataclass(frozen=True)

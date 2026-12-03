@@ -10,6 +10,8 @@ Behaviour is defined by ``ProviderConfig.options``:
 ``default``: response used when nothing else matches. Defaults to echoing the input.
 ``latency_ms``: fixed simulated latency (default 0).
 ``jitter_ms``: extra latency, drawn deterministically from ``seed`` + case id + attempt.
+``schema_responses``: mapping of structured-output schema name -> response, used for judge calls
+    (e.g. ``{ReasonScore: '{"score": 8, "reason": "..."}'}``). Checked before everything else.
 ``fail_first_attempts``: case id -> number of attempts that fail with ``rate_limit`` before
     succeeding. Exercises retry handling.
 ``script_file``: path to a YAML/JSON file holding the options above (CLI only).
@@ -60,12 +62,15 @@ class MockProvider(Provider):
         self._latency_ms = float(opts.get("latency_ms", 0))
         self._jitter_ms = float(opts.get("jitter_ms", 0))
         self._fail_first: dict[str, int] = opts.get("fail_first_attempts", {}) or {}
+        self._schema_responses: dict[str, Any] = opts.get("schema_responses", {}) or {}
 
     @property
     def capabilities(self) -> Capabilities:
         return Capabilities(tool_calls=True, token_usage=True, seed=True)
 
     def _select(self, request: ProviderRequest) -> Any:
+        if request.schema_name and request.schema_name in self._schema_responses:
+            return self._schema_responses[request.schema_name]
         if request.case_id in self._responses:
             return self._responses[request.case_id]
         last_user = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
