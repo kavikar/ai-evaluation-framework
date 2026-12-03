@@ -9,7 +9,10 @@ Order reflects dependencies, not calendar dates.
 - ✅ RAG generation metrics: faithfulness, answer relevancy (judge-based, labelled as such).
 - ✅ Promptfoo bridge for prompt-variant comparison.
 - ⬜ Human review queue (cases flagged `needs_human_review`, low-confidence and high-severity failures) with labels stored in AERE.
-- ⬜ Human-labelled calibration dataset (including judge-injection cases); judge–human agreement (Cohen's kappa), FP/FN rates.
+- ✅ Judge selection harness: calibration set format, draft labels + interactive review, Cohen's kappa, miss/false-alarm rates, injection and verbosity probes, selection policy, spend cap (ADR-0008).
+- ✅ Native Gemini adapter.
+- ⬜ Owner-approved labels and a first live calibration run (Gemini).
+- ⬜ Grow the calibration set to ~100+ items; per-tag breakdown (security, refusal, borderline).
 - ⬜ Pairwise comparison with position swap.
 - ⬜ Deterministic retrieval metrics: precision/recall@k (needs labelled doc IDs), citation grounding.
 - ⬜ Semantic similarity evaluator (local embedding model).

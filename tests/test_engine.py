@@ -375,3 +375,4 @@ async def test_store_raw_outputs_can_be_disabled(tmp_path: Any, monkeypatch: pyt
     run = await svc.runner.run(mock_config(**GOOD), actor="t")
     results = svc.repo.get_results(run.id)
     assert all(r.output is None for r in results) and all(r.status == CaseStatus.PASSED for r in results)
+    svc.repo.engine.dispose()

@@ -18,6 +18,8 @@ Global options work before or after the subcommand: `--db URL`, `--pricing FILE`
 | `aere baseline approve --name N --run RUN` / `show N` / `list` | Manage approved baselines |
 | `aere promptfoo export --dataset N [provider options] [--prompt LABEL=FILE]... -o DIR` | Write a Promptfoo config + manifest ([promptfoo.md](promptfoo.md)) |
 | `aere promptfoo import RESULTS.json [--manifest F] [--dataset N]` | Import Promptfoo results as one AERE run per prompt variant |
+| `aere judge calibrate --set FILE --candidate JUDGE.yaml... [--policy F] [--include-draft] [--max-cost USD] [-o F] [--markdown F]` | Score candidate judges against human labels; exit 0 = a judge is recommended, 1 = none eligible ([judge-selection.md](judge-selection.md)) |
+| `aere judge review-labels --set FILE [--reviewer NAME] [--stats]` | Approve, flip or reject draft calibration labels interactively |
 | `aere evaluators` | Evaluator definitions and limitations |
 | `aere serve [--host H] [--port P]` | Start the REST API |
 | `aere api-key-hash` | Read a key on stdin, print the SHA-256 for `AERE_API_KEYS` |
@@ -26,7 +28,7 @@ Global options work before or after the subcommand: `--db URL`, `--pricing FILE`
 ### `aere run` options
 
 `--judge-config FILE` (YAML `JudgeConfig`, required for model-assisted evaluators; see
-`examples/payments/judge-*.yaml`), `--provider mock|openai_compatible|http`, `--provider-config FILE` (YAML `ProviderConfig`),
+`examples/payments/judge-*.yaml` and `examples/judges/`), `--provider mock|openai_compatible|http|gemini`, `--provider-config FILE` (YAML `ProviderConfig`),
 `--model`, `--base-url`, `--api-key-env VAR`, `--mock-script FILE`, `--evaluator NAME`
 (repeatable), `--tag T` (repeatable filter), `--label k=v` (metadata such as prompt version
 or git SHA), `--seed N`, `--concurrency N`, `--timeout SECONDS`, `--max-attempts N`,
@@ -58,7 +60,7 @@ temperature: 0
 | Variable | Default | Purpose |
 |---|---|---|
 | `AERE_DATABASE_URL` | `sqlite:///.aere/aere.db` | SQLite or `postgresql://...` |
-| `AERE_ALLOWED_HOSTS` | `api.openai.com,localhost,127.0.0.1` | Outbound provider host allowlist |
+| `AERE_ALLOWED_HOSTS` | `api.openai.com,generativelanguage.googleapis.com,localhost,127.0.0.1` | Outbound provider host allowlist |
 | `AERE_PRICING_FILE` | none | Model prices for cost estimates (see `examples/pricing.example.yaml`) |
 | `AERE_STORE_RAW_OUTPUTS` | `true` | Set `false` to keep scores but drop response text |
 | `AERE_API_KEYS` | none | `name:role:sha256` list for the API |

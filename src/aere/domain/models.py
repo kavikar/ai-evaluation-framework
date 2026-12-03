@@ -165,7 +165,7 @@ class ProviderConfig(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
-    type: Literal["mock", "openai_compatible", "http"]
+    type: Literal["mock", "openai_compatible", "http", "gemini"]
     model: str | None = None
     base_url: str | None = None
     api_key_env: str | None = None
@@ -209,6 +209,7 @@ class ProviderErrorKind(StrEnum):
     BAD_REQUEST = "bad_request"  # 4xx other than auth/rate limit
     BAD_RESPONSE = "bad_response"  # response could not be parsed
     CONFIG = "config"  # our configuration is invalid (missing key, blocked host)
+    CONTENT_FILTERED = "content_filtered"  # the model/provider blocked the prompt or the answer
 
 
 class ErrorInfo(BaseModel):

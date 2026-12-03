@@ -1,0 +1,13 @@
+# Candidate judge: Gemini via the native adapter. LIVE: costs money and needs GEMINI_API_KEY.
+# The model name comes from Google's API reference example (checked 2026-12-03). Model names change:
+# confirm with GET https://generativelanguage.googleapis.com/v1beta/models before running.
+name: gemini-flash
+provider:
+  type: gemini
+  model: gemini-3.5-flash
+  api_key_env: GEMINI_API_KEY
+  temperature: 0
+  max_tokens: 1024
+repeats: 3          # median of 3 scores; spread above max_spread flags the item for review
+max_spread: 0.2
+timeout_seconds: 60

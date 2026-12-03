@@ -1,23 +1,24 @@
 # Implementation status
 
-Last updated: 2026-12-02 · Done: **Phase 0 + Phase 1**. In progress: **Phase 2** (first increment: DeepEval judge + RAG metrics, Promptfoo bridge).
+Last updated: 2026-12-02 · Done: **Phase 0 + Phase 1**. In progress: **Phase 2** (done so far: DeepEval judge + RAG metrics, Promptfoo bridge, Gemini adapter, judge-selection harness).
 
 Legend: ✅ done and tested · 🟡 partial (limits stated) · ⬜ not started · 🔎 implemented but not yet verified in its real environment
 
 ## Test evidence
 
-Evidence from the development container (Python 3.13, PostgreSQL 16, Promptfoo 0.126.0, DeepEval 4.3.7):
+Evidence from the development container (Python 3.13, PostgreSQL 16, DeepEval 4.3.7; Promptfoo 0.126.0 in CI):
 
 | Check | Result |
 |---|---|
-| `pytest` (SQLite + PostgreSQL + real Promptfoo round trip) | 169 passed, 1 skipped (opt-in live provider test) |
-| Line coverage (`pytest --cov=aere`) | 93% (3,246 statements) |
-| `ruff check` / `ruff format --check` / `mypy --strict` | clean (57 source files) |
-| Judge example (`payments-rag` with mock judge) | completed; 12 judge calls = pre-run estimate |
-| GitHub Actions on `main` after PR #1 | all 6 jobs green (lint, tests 3.12/3.13, pip-audit, Docker build + smoke test, demo gate) |
+| `pytest` (SQLite + PostgreSQL) | 190 passed, 2 skipped (opt-in live provider test; real-Promptfoo test, which CI runs) |
+| Line coverage (`pytest --cov=aere`) | 93% (3,735 statements) |
+| `ruff check` / `ruff format --check` / `mypy --strict` | clean (59 source files) |
+| PR #2 CI (7 jobs incl. real Promptfoo round trip, Docker) | all green; merged |
+| `aere judge calibrate` with mock baselines | both degenerate judges rejected (kappa 0), exit 1 |
+| Live-judge spending guard | refuses before any call when the estimate exceeds `--max-cost` |
 
-Not verified: a live paid judge or provider (needs a key and your approval), the GitLab example,
-and the new `promptfoo-bridge` CI job (runs on the next PR).
+Not verified: any live Gemini call (no key, by owner decision), real calibration numbers (labels
+not yet approved), the GitLab example.
 
 ## Requirement matrix (by spec section)
 
@@ -36,7 +37,8 @@ and the new `promptfoo-bridge` CI job (runs on the next PR).
 | 4 | Progress tracking | ✅ | CLI progress lines; API `completed_cases` |
 | 4 | Experiment tracking | 🟡 | run labels (prompt version, git SHA) + run history; no experiment entity yet |
 | 5 | Mock, OpenAI-compatible, custom HTTP adapters | ✅ | Ollama works through OpenAI-compatible `/v1` |
-| 5 | Anthropic, Gemini native adapters | ⬜ | Phase 2+ (OpenAI-compatible gateways work today) |
+| 5 | Gemini native adapter | 🟡 | implemented and tested against mocked HTTP; no live call yet ([ADR-0008](docs/adr/0008-judge-selection-by-calibration.md)) |
+| 5 | Anthropic native adapter | ⬜ | not requested yet |
 | 5 | RAG, MCP, agent adapters | ⬜ | Phases 2–3 (HTTP adapter covers simple RAG endpoints) |
 | 5 | Token accounting, latency, error normalisation, capabilities | ✅ | |
 | 5 | Live provider configurable | 🔎 | adapter tested with mocked HTTP; `tests/test_live.py` is opt-in and was not run |
@@ -51,8 +53,8 @@ and the new `promptfoo-bridge` CI job (runs on the next PR).
 | 7 | Semantic similarity, human-reviewed evaluators | ⬜ | next Phase 2 increment |
 | 7 | RAG metrics | 🟡 | generation side (faithfulness, relevancy) done; retrieval precision/recall@k and citation grounding ⬜ |
 | 7 | Operational metrics (latency percentiles, error/retry rates, tokens, cost) | ✅ | stability across repeats ⬜ |
-| 7 | Evaluator-quality metrics (agreement, FP/FN) | ⬜ | Phase 2, needs labelled data |
-| 8 | LLM-as-a-judge | 🟡 | rubrics, structured output, untrusted wrapping, repeats + disagreement flag, judge fingerprint, cost guard ✅; pairwise/position swap, human escalation queue, calibration set ⬜ |
+| 8 | LLM-as-a-judge | 🟡 | rubrics, structured output, untrusted wrapping, repeats + disagreement flag, judge fingerprint, cost guard ✅; calibration harness + draft 40-item set ✅ (labels await review); pairwise/position swap, human escalation queue ⬜ |
+| 7 | Evaluator-quality metrics | 🟡 | judge-human kappa, miss/false-alarm rates, injection/verbosity flip rates ✅; needs approved labels for real numbers |
 | 9 | MCP testing | ⬜ | Phase 3 |
 | 10 | Agent evaluation | 🟡 | tool-call required/forbidden/order checks only |
 | 11 | Security evaluation | 🟡 | demo cases for injection, leakage, unauthorised access; no adversarial suite or findings model yet |
@@ -101,12 +103,12 @@ and the new `promptfoo-bridge` CI job (runs on the next PR).
 
 ## Blockers / decisions needed from the owner
 
-1. **Live judge model**: which provider/model to use as judge (ideally a different model family from the
-   system under test), with an API key as a GitHub secret and a spending limit.
-2. **Calibration labels**: someone has to label ~50–100 responses by hand; that work cannot be generated.
+1. **Review the 40 draft labels** (`aere judge review-labels`, ~30–45 minutes). Until then no judge can be selected.
+2. **Gemini live run**: an API key (GitHub secret or local), current prices in a pricing file, a spending cap,
+   and a second Gemini model name to compare against.
 3. **Dashboard technology** (deferred).
 
-Resolved: licence (MIT), Phase 2 tools (DeepEval + Promptfoo, ADR-0007).
+Resolved: licence (MIT), Phase 2 tools (ADR-0007), judge vendor = Gemini (ADR-0008).
 
 ## Next increments
 

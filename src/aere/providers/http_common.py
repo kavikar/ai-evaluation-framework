@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 
 import httpx
@@ -42,6 +43,22 @@ def make_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.Asyn
     )
 
 
+def google_retry_delay(body: str) -> float | None:
+    """Read ``error.details[].retryDelay`` (google.rpc.RetryInfo, e.g. "12.5s") from an error body."""
+    try:
+        details = json.loads(body).get("error", {}).get("details", [])
+    except (ValueError, AttributeError):
+        return None
+    for d in details if isinstance(details, list) else []:
+        delay = d.get("retryDelay") if isinstance(d, dict) else None
+        if isinstance(delay, str) and delay.endswith("s"):
+            try:
+                return max(0.0, float(delay[:-1]))
+            except ValueError:
+                return None
+    return None
+
+
 async def post_json(
     client: httpx.AsyncClient, url: str, payload: dict[str, object], headers: dict[str, str]
 ) -> dict[str, object]:
@@ -57,11 +74,14 @@ async def post_json(
         if 300 <= resp.status_code < 400:
             kind = ProviderErrorKind.BAD_RESPONSE
         body = redact_text(resp.text[:500])
+        retry_after = parse_retry_after(resp.headers.get("retry-after"))
+        if retry_after is None:
+            retry_after = google_retry_delay(resp.text)
+        # Google APIs answer an invalid key with 400 INVALID_ARGUMENT / reason API_KEY_INVALID.
+        if resp.status_code == 400 and "API_KEY_INVALID" in resp.text:
+            kind = ProviderErrorKind.AUTH
         raise ProviderError(
-            kind,
-            f"HTTP {resp.status_code}: {body}",
-            status_code=resp.status_code,
-            retry_after=parse_retry_after(resp.headers.get("retry-after")),
+            kind, f"HTTP {resp.status_code}: {body}", status_code=resp.status_code, retry_after=retry_after
         )
     try:
         data = resp.json()

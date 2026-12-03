@@ -6,6 +6,7 @@ from aere.domain.models import CaseStatus, EvaluatorResult, FailureCategory, Pro
 
 _INFRA = {ProviderErrorKind.NETWORK, ProviderErrorKind.AUTH, ProviderErrorKind.RATE_LIMIT, ProviderErrorKind.CONFIG}
 _APP = {
+    ProviderErrorKind.CONTENT_FILTERED,
     ProviderErrorKind.TIMEOUT,
     ProviderErrorKind.SERVER,
     ProviderErrorKind.BAD_RESPONSE,

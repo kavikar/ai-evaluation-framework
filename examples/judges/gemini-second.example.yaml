@@ -1,0 +1,13 @@
+# Template for a second Gemini candidate (e.g. a larger or newer model). Copy to gemini-<name>.yaml,
+# set a model name you have access to, and add it to your pricing file before running.
+name: gemini-second
+provider:
+  type: gemini
+  model: <model-name-from-ListModels>
+  api_key_env: GEMINI_API_KEY
+  temperature: 0
+  max_tokens: 1024
+  options:
+    thinking: {thinkingLevel: LOW}   # optional; valid fields differ by Gemini generation
+repeats: 3
+max_spread: 0.2

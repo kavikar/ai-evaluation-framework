@@ -55,10 +55,11 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
 | Area | Capability |
 |---|---|
 | Datasets | JSON/JSONL/YAML/CSV import, schema + semantic validation, immutable content-hashed versions, duplicate detection, provenance and review status, export |
-| Providers | Deterministic mock (scripted responses, latency, fault injection), OpenAI-compatible (OpenAI, Ollama, vLLM…), generic HTTP adapter with request templates |
+| Providers | Deterministic mock (scripted responses, latency, fault injection), OpenAI-compatible (OpenAI, Ollama, vLLM…), Google Gemini (native), generic HTTP adapter with request templates |
 | Execution | Async, bounded concurrency, per-attempt timeouts, bounded retries with backoff and `Retry-After`, requests-per-second limit, pre-run cost guard, cancellation, resume after crash |
 | Evaluators | Deterministic: `exact_match`, `contains_all`, `not_contains`, `regex_match`, `json_valid`, `json_schema`, `tool_calls`, `refusal`, `non_empty`. Model-assisted (optional `aere[deepeval]`): `llm_rubric`, `faithfulness`, `answer_relevancy`. Each documented with definition and limitations ([docs/metrics.md](docs/metrics.md)) |
-| Judge | Any AERE provider as judge, untrusted-data wrapping, versioned rubrics, repeats with median and disagreement flag, judge fingerprint guards comparisons |
+| Judge | Any AERE provider as judge (native Gemini adapter included), untrusted-data wrapping, versioned rubrics, repeats with median and disagreement flag, judge fingerprint guards comparisons |
+| Judge selection | `aere judge calibrate`: candidate judges scored against human labels (kappa, miss rate, injection/verbosity probes) with a selection policy ([docs/judge-selection.md](docs/judge-selection.md)) |
 | Prompt comparison | `aere promptfoo export/import`: run prompt variants in Promptfoo, gate and compare them in AERE ([docs/promptfoo.md](docs/promptfoo.md)) |
 | Results | Failure taxonomy (quality / application / infrastructure / evaluator), latency p50/p95/p99, tokens, estimated cost, per-evaluator and per-tag rates |
 | Decisions | Policy-as-code gates, approved baselines, strict compatibility checks for comparisons, Wilson intervals |
@@ -70,7 +71,7 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
 - [Architecture](docs/architecture.md) and [decision records](docs/adr/)
 - [Threat model](docs/threat-model.md)
 - [Methodology and metric definitions](docs/metrics.md)
-- [Prompt comparison with Promptfoo](docs/promptfoo.md)
+- [Prompt comparison with Promptfoo](docs/promptfoo.md) · [Choosing a judge model](docs/judge-selection.md)
 - [Dataset format](docs/datasets.md) · [CLI](docs/cli.md) · [REST API](docs/api.md) · [Quality gates](docs/quality-gates.md)
 - [Troubleshooting](docs/troubleshooting.md) · [Roadmap](docs/roadmap.md)
 

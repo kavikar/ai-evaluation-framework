@@ -31,6 +31,7 @@ from aere.domain.models import CaseResult, CaseStatus, JudgeConfig, ProviderConf
 from aere.engine.runner import RunConfigError
 from aere.gates.policy import ExitCode, GatePolicy
 from aere.integrations.promptfoo import PromptfooError
+from aere.judges.calibration import CalibrationError
 from aere.observability.logging import configure as configure_logging
 from aere.reporting.reports import json_report, junit_report, markdown_report
 from aere.services import InvalidDatasetError, Services
@@ -136,14 +137,19 @@ def _load_provider(args: argparse.Namespace) -> ProviderConfig:
     return cfg.model_copy(update=updates)
 
 
+def _judge_from_data(data: dict[str, Any], base: Path) -> JudgeConfig:
+    script = (data.get("provider") or {}).get("options", {}).get("script_file")
+    if script:  # resolve relative to the config file
+        data["provider"]["options"]["script_file"] = str((base / script).resolve())
+    return JudgeConfig.model_validate(data)
+
+
 def _load_judge(path: str | None) -> JudgeConfig | None:
     if not path:
         return None
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    script = (data.get("provider") or {}).get("options", {}).get("script_file")
-    if script:  # resolve relative to the judge config file
-        data["provider"]["options"]["script_file"] = str((Path(path).parent / script).resolve())
-    return JudgeConfig.model_validate(data)
+    data.pop("name", None)  # judge configs may double as calibration candidates
+    return _judge_from_data(data, Path(path).parent)
 
 
 def _progress(quiet: bool) -> Any:
@@ -362,6 +368,104 @@ def cmd_promptfoo(svc: Services, args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_candidate(path: str) -> Any:
+    """A candidate file is a JudgeConfig YAML with an optional ``name`` (default: file stem)."""
+    from aere.judges.calibration import Candidate
+
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    name = data.pop("name", None) or Path(path).stem
+    return Candidate(name=name, judge=_judge_from_data(data, Path(path).parent))
+
+
+def cmd_judge_calibrate(svc: Services, args: argparse.Namespace) -> int:
+    from aere.judges import calibration as cal
+
+    cset = cal.CalibrationSet.load(args.set)
+    policy = cal.SelectionPolicy.model_validate(yaml.safe_load(Path(args.policy).read_text())) if args.policy else None
+    candidates = [_load_candidate(p) for p in args.candidate]
+    report = asyncio.run(
+        cal.calibrate(
+            cset,
+            candidates,
+            svc.registry,
+            policy=policy,
+            pricing=svc.runner.pricing,
+            include_draft=args.include_draft,
+            probes=not args.no_probes,
+            concurrency=args.concurrency,
+            max_cost_usd=args.max_cost,
+        )
+    )
+    md = cal.markdown(report)
+    if args.output:
+        _write(args.output, report.model_dump_json(indent=2))
+    if args.markdown:
+        _write(args.markdown, md)
+    svc.repo.record(
+        _actor(args),
+        "judge.calibrated",
+        cset.name,
+        {
+            "version": cset.version,
+            "labels_used": report.labels_used,
+            "recommended": report.recommended,
+            "candidates": {r.name: {"kappa": r.kappa, "eligible": r.eligible} for r in report.candidates},
+        },
+    )
+    _out(args, report.model_dump(mode="json", exclude={"candidates": {"__all__": {"judgments"}}}), md)
+    return 0 if report.recommended else int(ExitCode.FAIL)
+
+
+def cmd_judge_labels(svc: Services, args: argparse.Namespace) -> int:
+    """Interactive review of draft labels. Approve, flip or reject each one; saves after every answer."""
+    from aere.judges import calibration as cal
+
+    cset = cal.CalibrationSet.load(args.set)
+    header = "".join(
+        line for line in Path(args.set).read_text(encoding="utf-8").splitlines(True) if line.startswith("#")
+    )
+    if args.stats or not sys.stdin.isatty():
+        _out(
+            args,
+            cset.label_counts(),
+            "\n".join(
+                f"{status:9} " + ", ".join(f"{k}={v}" for k, v in c.items())
+                for status, c in cset.label_counts().items()
+            ),
+        )
+        if not args.stats:
+            print("review needs an interactive terminal", file=sys.stderr)
+            return int(ExitCode.USAGE)
+        return 0
+    reviewer = args.reviewer or _actor(args)
+    todo = [i for i in cset.items if i.label_status == "draft"]
+    print(f"{len(todo)} draft labels. Keys: [a]pprove  [f]lip label and approve  [r]eject item  [s]kip  [q]uit")
+    for n, item in enumerate(todo, 1):
+        print(f"\n--- {n}/{len(todo)}  {item.id}  tags={item.tags}")
+        for i, doc in enumerate(item.context, 1):
+            print(f"[doc {i}] {doc}")
+        print(f"QUESTION: {item.input}\nANSWER:   {item.response}")
+        if item.reference:
+            print(f"REFERENCE: {item.reference}")
+        print(f"DRAFT LABEL: {item.label.upper()}  ({item.labeler}) because: {item.label_reason}")
+        while True:
+            choice = input("> ").strip().lower()[:1]
+            if choice in ("a", "f", "r", "s", "q"):
+                break
+        if choice == "q":
+            break
+        if choice == "s":
+            continue
+        if choice == "f":
+            item.label = "pass" if item.label == "fail" else "fail"
+            item.label_reason = input("why? > ").strip() or item.label_reason
+        item.label_status = "rejected" if choice == "r" else "approved"
+        item.labeler = reviewer
+        cset.save(args.set, header)
+    print(f"saved {args.set}: {cset.label_counts()}")
+    return 0
+
+
 def cmd_api_key_hash(args: argparse.Namespace) -> int:
     from aere.api.auth import hash_key
 
@@ -432,7 +536,7 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", parents=[common], help="execute an evaluation run")
     r.add_argument("--dataset", "--suite", dest="dataset")
     r.add_argument("--dataset-version", type=int)
-    r.add_argument("--provider", default="mock", choices=["mock", "openai_compatible", "http"])
+    r.add_argument("--provider", default="mock", choices=["mock", "openai_compatible", "http", "gemini"])
     r.add_argument("--provider-config", help="YAML file with a ProviderConfig")
     r.add_argument("--model")
     r.add_argument("--base-url")
@@ -501,7 +605,7 @@ def build_parser() -> argparse.ArgumentParser:
     x = pfs.add_parser("export", parents=[common], help="write a Promptfoo config for a dataset")
     x.add_argument("--dataset", required=True)
     x.add_argument("--dataset-version", type=int)
-    x.add_argument("--provider", default="mock", choices=["mock", "openai_compatible", "http"])
+    x.add_argument("--provider", default="mock", choices=["mock", "openai_compatible", "http", "gemini"])
     x.add_argument("--provider-config")
     x.add_argument("--model")
     x.add_argument("--base-url")
@@ -515,6 +619,25 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--dataset", help="default: from the export manifest")
     x.add_argument("--manifest", help="default: aere_export.json next to the results file")
     x.set_defaults(fn=cmd_promptfoo)
+
+    jp = sub.add_parser("judge", parents=[common], help="judge model selection (calibration against human labels)")
+    js = jp.add_subparsers(dest="judge_cmd", required=True)
+    x = js.add_parser("calibrate", parents=[common], help="score candidate judges against a labelled calibration set")
+    x.add_argument("--set", required=True, help="calibration set YAML")
+    x.add_argument("--candidate", action="append", required=True, help="judge config YAML (repeatable)")
+    x.add_argument("--policy", help="selection policy YAML (default: built-in starting values)")
+    x.add_argument("--include-draft", action="store_true", help="also use unreviewed labels (dry run, never valid)")
+    x.add_argument("--no-probes", action="store_true", help="skip injection/verbosity probes")
+    x.add_argument("--concurrency", type=int, default=4)
+    x.add_argument("--max-cost", type=float, help="spending cap in USD (required for live judges)")
+    x.add_argument("-o", "--output", help="write full JSON report here")
+    x.add_argument("--markdown", help="write Markdown summary here")
+    x.set_defaults(fn=cmd_judge_calibrate)
+    x = js.add_parser("review-labels", parents=[common], help="review draft labels interactively")
+    x.add_argument("--set", required=True)
+    x.add_argument("--reviewer", help="name recorded as labeler (default: --actor / user)")
+    x.add_argument("--stats", action="store_true", help="only print label counts")
+    x.set_defaults(fn=cmd_judge_labels)
 
     sub.add_parser("evaluators", parents=[common], help="list evaluators with definitions and limits").set_defaults(
         fn=cmd_evaluators
@@ -555,6 +678,7 @@ def main(argv: list[str] | None = None) -> int:
         RunConfigError,
         UsageError,
         PromptfooError,
+        CalibrationError,
         NotFoundError,
         IncompatibleRunsError,
         ConflictError,

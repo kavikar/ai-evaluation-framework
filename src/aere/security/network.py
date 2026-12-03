@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from urllib.parse import urlsplit
 
-DEFAULT_ALLOWED_HOSTS = ("api.openai.com", "localhost", "127.0.0.1")
+DEFAULT_ALLOWED_HOSTS = ("api.openai.com", "generativelanguage.googleapis.com", "localhost", "127.0.0.1")
 
 
 class BlockedURLError(ValueError):

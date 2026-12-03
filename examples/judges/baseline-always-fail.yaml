@@ -1,0 +1,7 @@
+# Degenerate mock judge: gives every answer 1/10. The harness must reject it (kappa 0, all false alarms).
+name: baseline-always-fail
+provider:
+  type: mock
+  model: mock-always-fail
+  options:
+    schema_responses: {ReasonScore: '{"score": 1, "reason": "looks wrong"}'}

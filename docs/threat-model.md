@@ -45,6 +45,9 @@ flowchart LR
 | T15 | Test content sent to a vendor by red-team generation | Promptfoo | `PROMPTFOO_DISABLE_REMOTE_GENERATION=true` in all AERE instructions and CI | A user running Promptfoo by hand without it |
 | T16 | Judge spend | judge | Judge calls included in pre-run estimate and `--max-cost`; judge must be configured explicitly | Estimate uses observed call counts per metric; DeepEval changes can alter them |
 
+| T17 | Evaluation data sent to a judge vendor (e.g. Google for Gemini) | judge | Judges are opt-in per run; host allowlist; secrets redacted from errors; calibration set is synthetic | Prompts, answers and documents in a live judge call leave your environment; use synthetic or approved data and check the vendor's data-use terms |
+| T18 | Calibration labels tampered with or unreviewed to make a judge look good | calibration | Only approved labels count; labeler recorded per item; calibration runs audited (`judge.calibrated`) | Labels live in a YAML file; protect it with code review |
+
 ## Out of scope for Phase 1
 
 - Executing generated code (Phase 4; needs a sandbox, not the host).

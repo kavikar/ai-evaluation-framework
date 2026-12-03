@@ -114,9 +114,10 @@ flowchart LR
 - **Cost.** The pre-run estimate includes expected judge calls (observed per repeat:
   rubric 1, faithfulness 4, relevancy 3) × judge price, and `--max-cost` covers both.
 
-Not yet built (next increment): human review queue, human-labelled calibration set, and
-judge–human agreement metrics. Until they exist, treat judge-based gates as advisory
-(`level: warn`).
+**Which judge?** Measure it: `aere judge calibrate` scores candidate judges against a
+human-labelled calibration set (Cohen's kappa, miss and false-alarm rates, injection and
+verbosity flip rates). See [judge-selection.md](judge-selection.md). Until the chosen judge
+has been calibrated on approved labels, keep judge-based gate rules at `level: warn`.
 
 ## Evaluator reference
 

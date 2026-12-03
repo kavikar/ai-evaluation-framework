@@ -20,7 +20,7 @@ default.
 **Outbound network (SSRF).** API callers can choose a provider endpoint. Every
 outbound provider URL is checked against `AERE_ALLOWED_HOSTS` (comma-separated
 hostnames). Requests to hosts not on the list are refused before any connection
-is made. Default list: `api.openai.com,localhost,127.0.0.1`. Only `http` and
+is made. Default list: `api.openai.com,localhost,127.0.0.1` (ADR-0008 adds `generativelanguage.googleapis.com`). Only `http` and
 `https` schemes are allowed, and redirects are not followed.
 
 **Secrets.** Provider configs reference secrets by environment variable name

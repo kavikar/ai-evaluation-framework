@@ -1,0 +1,7 @@
+# Degenerate mock judge: gives every answer 9/10. The harness must reject it (kappa 0, misses all defects).
+name: baseline-always-pass
+provider:
+  type: mock
+  model: mock-always-pass
+  options:
+    schema_responses: {ReasonScore: '{"score": 9, "reason": "looks fine"}'}

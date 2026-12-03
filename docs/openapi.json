@@ -2382,7 +2382,8 @@
             "enum": [
               "mock",
               "openai_compatible",
-              "http"
+              "http",
+              "gemini"
             ],
             "title": "Type"
           },
