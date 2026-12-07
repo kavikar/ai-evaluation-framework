@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "failure-record/1.0",
+  "title": "Test failure record",
+  "description": "One non-passing test execution, described with enough evidence to triage it. Tool-neutral: Playwright, Maestro, Appium and Newman results all map to it. Hosts, credentials and personal data never go in a record; use URL paths only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "source", "test", "outcome", "error", "environment"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "record_id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]+$"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "project"],
+      "properties": {
+        "tool": {"enum": ["playwright", "maestro", "appium", "newman", "other"]},
+        "project": {"type": "string"},
+        "suite": {"type": "string"}
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "platform"],
+      "properties": {
+        "id": {"type": "string"},
+        "title": {"type": "string"},
+        "brand": {"type": "string"},
+        "platform": {"enum": ["web", "ios", "android", "api"]}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["failed", "timed_out", "interrupted", "skipped"]},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "attempt": {"type": "integer", "minimum": 1},
+        "passed_on_retry": {"type": "boolean"}
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message"],
+      "properties": {
+        "type": {"type": "string"},
+        "message": {"type": "string"},
+        "stack_excerpt": {"type": "string"}
+      }
+    },
+    "step": {"type": "string", "description": "The test step that was running when it stopped."},
+    "http": {
+      "type": "array",
+      "description": "Relevant network calls. Paths only, never hosts.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method", "path", "status"],
+        "properties": {
+          "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+          "path": {"type": "string", "pattern": "^/"},
+          "status": {"type": "integer"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"enum": ["local", "dev", "qa", "staging", "demo"]},
+        "service_health": {
+          "type": "object",
+          "additionalProperties": {"enum": ["up", "degraded", "down", "unknown"]}
+        },
+        "runner": {"type": "string"}
+      }
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recent_results": {"type": "string", "pattern": "^[PFS]*$", "description": "Oldest to newest: P pass, F fail, S skip."},
+        "last_code_change": {"type": "string"}
+      }
+    },
+    "notes": {"type": "string"}
+  }
+}

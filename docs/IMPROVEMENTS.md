@@ -6,8 +6,8 @@ against this repo. Process: `.claude/skills/improvement-scan/SKILL.md`.
 ## Next up
 | # | Improvement | Verdict | Effort | Evidence |
 |---|---|---|---|---|
-| 1 | Verify the Ollama path for real and add an example config | Adopt | S | `IMPLEMENTATION_STATUS.md` §5 marks Ollama ✅, but `tests/test_live.py` is opt-in and "was not run" |
-| 2 | Failure-triage dataset: grade an LLM that sorts E2E failures into failed / blocked / flaky | Prototype | M | play-left `CLAUDE.md` "Blocked ≠ failed" rule; §6 synthetic-generation workflow exists here |
+| 1 | Verify the Ollama path for real and add an example config | Adopt — script ready, live run pending | S | `IMPLEMENTATION_STATUS.md` §5 marks Ollama ✅, but `tests/test_live.py` is opt-in and "was not run" |
+| 2 | Failure-triage dataset: grade an LLM that sorts E2E failures into failed / blocked / flaky | Built (mock-verified) | M | play-left `CLAUDE.md` "Blocked ≠ failed" rule; §6 synthetic-generation workflow exists here |
 | 3 | Local judge calibration: compare an Ollama judge against the mock-judge fixtures | Later | M | §8 calibration set ⬜; depends on #1 |
 | 4 | MCP testing (§9) via a real MCP server, not a filesystem bridge | Later | L | §9 ⬜ |
 
@@ -47,3 +47,5 @@ against this repo. Process: `.claude/skills/improvement-scan/SKILL.md`.
 ## Done
 | Item | Commit |
 |---|---|
+| #2 failure-triage example, `label_match`, classification metrics | this branch |
+| #1 part: `scripts/verify-ollama.sh`, socket-level adapter test, `docs/VERIFICATION.md` | this branch |

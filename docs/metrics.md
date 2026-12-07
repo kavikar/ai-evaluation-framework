@@ -63,6 +63,27 @@ runs and warns when fewer than 30 cases are comparable. Example: 15/16 passing h
 interval of roughly 72%–99%. A 2-point drop on 16 cases is noise; a 2-point drop on
 2,000 cases may not be.
 
+## Classification metrics
+
+Computed only when a run uses the `label_match` evaluator (`RunMetrics.classification`).
+Cases the system did not answer (provider errors) are counted as `not_classified`, never as a
+wrong label.
+
+| Metric | Definition | Gate name |
+|---|---|---|
+| accuracy | predicted == expected, strict (accepted alternatives do not count) | `classification_accuracy` |
+| lenient accuracy | the case passed `label_match` (expected label or an accepted alternative) | `classification_lenient_accuracy` |
+| invalid output rate | answers that broke the contract: not JSON, no label field, label outside the set | `classification_invalid_output_rate` |
+| precision (per label) | TP / times predicted; n/a when never predicted | `classification_label_precision` + `label:` |
+| recall (per label) | TP / gold support; invalid answers count as misses | `classification_label_recall` + `label:` |
+| F1 (per label) | harmonic mean of precision and recall; 0 when either is 0 or n/a | `classification_label_f1` + `label:` |
+| macro F1 | mean F1 over labels with gold support > 0 | `classification_macro_f1` |
+| overconfidence rate | among cases tagged `ambiguous`, the share answered with confidence `high` | `classification_overconfidence_rate` |
+
+The confusion matrix (rows: expected, columns: predicted, `__invalid__` for contract
+violations) is in the JSON and Markdown reports. With small datasets, one case moves these
+numbers by several points; read them with the case count.
+
 ## Comparisons
 
 Two runs are compared only if:
@@ -177,6 +198,15 @@ Generated from the evaluator registry (`aere evaluators`).
 - **Parameters:** `allow_fenced` (default false)
 - **Limitations:** Says nothing about structure; use json_schema for that.
 - **Interpretation:** A failure usually means extra prose around the JSON or truncated output.
+
+### `label_match` (v1.0.0, deterministic)
+
+- **Definition:** The output is a JSON object whose label field holds the expected class. Built for classification tasks; run-level precision, recall, F1 and a confusion matrix are computed from it.
+- **Calculation:** Parse the output as JSON (one ```json fence allowed), read params.field, check it is one of params.labels, then compare with expected.output or any label in metadata.acceptable_labels. Score 1 or 0. Unparseable output or a label outside the set is a failure with valid=false.
+- **Required inputs:** `expected.output`, `params.labels`
+- **Parameters:** `labels` (required: the allowed label set), `field` (default 'label'), `confidence_field` (default 'confidence'), `allow_fenced` (default true)
+- **Limitations:** Exact label comparison only; it does not judge the stated reason. Acceptable alternative labels make ambiguous cases lenient, and the strict confusion matrix still counts them against the primary label. Confidence is read if present, never required.
+- **Interpretation:** A failure with valid=false means the model broke the output contract; valid=true means it chose the wrong class. Read the run-level confusion matrix to see which classes it confuses.
 
 ### `llm_rubric` (v1.0.0, model_assisted)
 

@@ -35,7 +35,7 @@ and the new `promptfoo-bridge` CI job (runs on the next PR).
 | 4 | Scheduled execution | 🟡 | via CI schedule (`scheduled-eval.yml`); no in-app scheduler |
 | 4 | Progress tracking | ✅ | CLI progress lines; API `completed_cases` |
 | 4 | Experiment tracking | 🟡 | run labels (prompt version, git SHA) + run history; no experiment entity yet |
-| 5 | Mock, OpenAI-compatible, custom HTTP adapters | ✅ | Ollama works through OpenAI-compatible `/v1` |
+| 5 | Mock, OpenAI-compatible, custom HTTP adapters | ✅ | Ollama through `/v1` is 🔎: protocol tested over a local socket, never against a real Ollama ([VERIFICATION.md](docs/VERIFICATION.md), `scripts/verify-ollama.sh`) |
 | 5 | Anthropic, Gemini native adapters | ⬜ | Phase 2+ (OpenAI-compatible gateways work today) |
 | 5 | RAG, MCP, agent adapters | ⬜ | Phases 2–3 (HTTP adapter covers simple RAG endpoints) |
 | 5 | Token accounting, latency, error normalisation, capabilities | ✅ | |
@@ -55,6 +55,7 @@ and the new `promptfoo-bridge` CI job (runs on the next PR).
 | 8 | LLM-as-a-judge | 🟡 | rubrics, structured output, untrusted wrapping, repeats + disagreement flag, judge fingerprint, cost guard ✅; pairwise/position swap, human escalation queue, calibration set ⬜ |
 | 9 | MCP testing | ⬜ | Phase 3 |
 | 10 | Agent evaluation | 🟡 | tool-call required/forbidden/order checks only |
+| — | Classification evaluation (`label_match`, precision/recall/F1, confusion matrix, gate metrics) | ✅ | mock-tested; first use: [failure-triage example](examples/failure-triage/README.md). Not in regression comparisons yet |
 | 11 | Security evaluation | 🟡 | demo cases for injection, leakage, unauthorised access; no adversarial suite or findings model yet |
 | 12 | Generated-code sandbox | ⬜ | Phase 4; no code is executed today |
 | 13 | Performance/resilience testing | 🟡 | mock fault injection (latency, errors, 429s); no load profiles |

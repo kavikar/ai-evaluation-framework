@@ -1,0 +1,18 @@
+# Quality gate for a failure-triage model. The numbers are starting points chosen for
+# this 35-case synthetic set, not industry standards. Tighten them as the dataset grows.
+version: 1
+name: failure-triage-gate
+thresholds:
+  - {metric: evaluator_pass_rate, evaluator: json_schema, min: 1.0}          # output contract
+  - {metric: classification_invalid_output_rate, max: 0.0}
+  - {metric: classification_macro_f1, min: 0.70}
+  # Calling a blocked or flaky test a defect burns reviewer trust: keep defect precision high.
+  - {metric: classification_label_precision, label: product_defect, min: 0.80}
+  # Missing a real defect is the expensive error in the other direction.
+  - {metric: classification_label_recall, label: product_defect, min: 0.80}
+  - {metric: classification_overconfidence_rate, max: 0.25, level: warn}
+  - {metric: latency_ms_p95, max: 20000, level: warn}
+infrastructure:
+  max_infrastructure_error_rate: 0.0
+  require_completed_run: true
+on_missing_metric: error

@@ -1,0 +1,5 @@
+# A naive triager that calls every failure a product defect, with high confidence.
+# This is the failure mode the gate exists to catch: every blocked or flaky test becomes
+# a bug report. Synthetic; not a model.
+latency_ms: 2
+default: '{"label": "product_defect", "confidence": "high", "reason": "the test failed"}'

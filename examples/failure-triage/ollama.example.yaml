@@ -1,0 +1,7 @@
+# Provider config for a local Ollama model (no key, no cost). The model name is
+# overridden by scripts/verify-ollama.sh with --model.
+type: openai_compatible
+base_url: http://localhost:11434/v1
+model: qwen2.5:1.5b
+temperature: 0
+max_tokens: 200

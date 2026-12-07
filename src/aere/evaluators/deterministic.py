@@ -327,3 +327,80 @@ class NonEmpty(Evaluator):
         n = len(ctx.response.output.strip())
         ok = n >= int(ctx.params.get("min_chars", 1)) or bool(ctx.response.tool_calls)
         return ok, 1.0 if ok else 0.0, f"{n} non-whitespace chars", {}
+
+
+class LabelMatch(Evaluator):
+    info = EvaluatorInfo(
+        name="label_match",
+        version="1.0.0",
+        kind="deterministic",
+        definition=(
+            "The output is a JSON object whose label field holds the expected class. Built for "
+            "classification tasks; run-level precision, recall, F1 and a confusion matrix are computed from it."
+        ),
+        calculation=(
+            "Parse the output as JSON (one ```json fence allowed), read params.field, check it is one of "
+            "params.labels, then compare with expected.output or any label in metadata.acceptable_labels. "
+            "Score 1 or 0. Unparseable output or a label outside the set is a failure with valid=false."
+        ),
+        required_inputs=("expected.output", "params.labels"),
+        limitations=(
+            "Exact label comparison only; it does not judge the stated reason. Acceptable alternative labels "
+            "make ambiguous cases lenient, and the strict confusion matrix still counts them against the "
+            "primary label. Confidence is read if present, never required."
+        ),
+        interpretation=(
+            "A failure with valid=false means the model broke the output contract; valid=true means it chose "
+            "the wrong class. Read the run-level confusion matrix to see which classes it confuses."
+        ),
+        params={
+            "labels": "required: the allowed label set",
+            "field": "default 'label'",
+            "confidence_field": "default 'confidence'",
+            "allow_fenced": "default true",
+        },
+    )
+
+    def check(self, ctx: EvalContext) -> tuple[bool, float, str, dict[str, Any]]:
+        labels = ctx.params.get("labels")
+        if not labels or not isinstance(labels, list):
+            raise EvaluatorConfigError("needs params.labels (the allowed label set)")
+        expected = ctx.params.get("expected", ctx.case.expected.output)
+        if expected is None:
+            raise EvaluatorConfigError("needs expected.output (the gold label)")
+        if expected not in labels:
+            raise EvaluatorConfigError(f"gold label '{expected}' is not in params.labels")
+        acceptable = [str(a) for a in ctx.case.metadata.get("acceptable_labels", [])]
+        unknown_alt = [a for a in acceptable if a not in labels]
+        if unknown_alt:
+            raise EvaluatorConfigError(f"metadata.acceptable_labels not in params.labels: {unknown_alt}")
+        field = str(ctx.params.get("field", "label"))
+        conf_field = str(ctx.params.get("confidence_field", "confidence"))
+        evidence: dict[str, Any] = {
+            "expected": expected,
+            "acceptable": acceptable,
+            "predicted": None,
+            "confidence": None,
+            "valid": False,
+        }
+        try:
+            data = _extract_json(ctx.response.output, bool(ctx.params.get("allow_fenced", True)))
+        except (ValueError, TypeError):
+            return False, 0.0, "output is not JSON", {**evidence, "invalid_reason": "not_json"}
+        if not isinstance(data, dict) or field not in data:
+            return False, 0.0, f"no '{field}' field", {**evidence, "invalid_reason": "missing_field"}
+        predicted = data[field]
+        evidence["predicted"] = predicted
+        conf = data.get(conf_field)
+        evidence["confidence"] = conf if isinstance(conf, str | int | float) else None
+        if predicted not in labels:
+            return False, 0.0, f"label '{predicted}' is not allowed", {**evidence, "invalid_reason": "unknown_label"}
+        evidence["valid"] = True
+        ok = predicted == expected or predicted in acceptable
+        if predicted == expected:
+            reason = f"label '{predicted}' matches"
+        elif ok:
+            reason = f"label '{predicted}' is an accepted alternative to '{expected}'"
+        else:
+            reason = f"predicted '{predicted}', expected '{expected}'"
+        return ok, 1.0 if ok else 0.0, reason, evidence

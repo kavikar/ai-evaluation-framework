@@ -11,6 +11,7 @@ from aere.compare.compare import Comparison
 from aere.domain.models import CaseResult, CaseStatus, RunInfo
 from aere.gates.policy import GateResult
 from aere.metrics.aggregate import RunMetrics
+from aere.metrics.classification import ClassificationMetrics
 
 # Characters that XML 1.0 forbids. Model output can contain them (e.g. ANSI escapes).
 _XML_INVALID = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
@@ -108,8 +109,38 @@ def _pct(v: float | None) -> str:
     return "n/a" if v is None else f"{v * 100:.1f}%"
 
 
+def _f2(v: float | None) -> str:
+    return "n/a" if v is None else f"{v:.2f}"
+
+
 def _num(v: float | None, unit: str = "") -> str:
     return "n/a" if v is None else f"{v:,.1f}{unit}"
+
+
+def classification_section(c: ClassificationMetrics) -> list[str]:
+    """Per-label scores and a confusion matrix (rows = expected, columns = predicted)."""
+    lines = [
+        "### Classification",
+        "",
+        f"Cases classified: {c.cases} (not classified: {c.not_classified}) · accuracy {_pct(c.accuracy)} · "
+        f"lenient accuracy {_pct(c.lenient_accuracy)} · macro F1 {_f2(c.macro_f1)} · "
+        f"invalid outputs {c.invalid_outputs} ({_pct(c.invalid_output_rate)}) · "
+        f"overconfident on ambiguous cases {_pct(c.overconfidence_rate)} of {c.ambiguous_cases}",
+        "",
+        "| Label | Support | Predicted | Precision | Recall | F1 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, s in c.labels.items():
+        lines.append(f"| {name} | {s.support} | {s.predicted} | {_pct(s.precision)} | {_pct(s.recall)} | {_f2(s.f1)} |")
+    columns = sorted({p for row in c.confusion.values() for p in row} | set(c.confusion))
+    lines += ["", "Confusion matrix (rows: expected, columns: predicted)", ""]
+    lines.append("| expected \\ predicted | " + " | ".join(columns) + " |")
+    lines.append("|---" * (len(columns) + 1) + "|")
+    for g in sorted(c.confusion):
+        row = c.confusion[g]
+        lines.append(f"| {g} | " + " | ".join(str(row.get(col, 0) or "·") for col in columns) + " |")
+    lines.append("")
+    return lines
 
 
 def markdown_report(
@@ -143,6 +174,8 @@ def markdown_report(
         f"| Estimated cost | {cost} |",
         "",
     ]
+    if m.classification is not None:
+        lines += classification_section(m.classification)
     if gate:
         lines += ["### Gate checks", "", "| Check | Result | Detail |", "|---|---|---|"]
         lines += [

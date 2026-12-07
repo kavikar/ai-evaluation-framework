@@ -53,11 +53,27 @@ class Outcome(StrEnum):
         return {Outcome.PASS: ExitCode.PASS, Outcome.FAIL: ExitCode.FAIL, Outcome.ERROR: ExitCode.ERROR}[self]
 
 
+# Classification metrics (from the label_match evaluator); see docs/metrics.md.
+_CLASSIFICATION_METRICS = {
+    "classification_accuracy": "accuracy",
+    "classification_lenient_accuracy": "lenient_accuracy",
+    "classification_macro_f1": "macro_f1",
+    "classification_invalid_output_rate": "invalid_output_rate",
+    "classification_overconfidence_rate": "overconfidence_rate",
+}
+_LABEL_METRICS = {
+    "classification_label_precision": "precision",
+    "classification_label_recall": "recall",
+    "classification_label_f1": "f1",
+}
+
+
 class Threshold(BaseModel):
     model_config = ConfigDict(extra="forbid")
     metric: str
     evaluator: str | None = None
     tag: str | None = None
+    label: str | None = None
     min: float | None = None
     max: float | None = None
     level: Literal["block", "warn"] = "block"
@@ -70,6 +86,8 @@ class Threshold(BaseModel):
             raise ValueError("evaluator_pass_rate needs 'evaluator'")
         if self.metric == "tag_success_rate" and not self.tag:
             raise ValueError("tag_success_rate needs 'tag'")
+        if self.metric in _LABEL_METRICS and not self.label:
+            raise ValueError(f"{self.metric} needs 'label'")
         return self
 
 
@@ -127,6 +145,14 @@ def _metric_value(t: Threshold, m: RunMetrics) -> float | None:
         counts = m.by_tag.get(t.tag or "", {})
         executed = sum(v for k, v in counts.items() if k != "cancelled")
         return counts.get("passed", 0) / executed if executed else None
+    if t.metric in _CLASSIFICATION_METRICS or t.metric in _LABEL_METRICS:
+        c = m.classification
+        if c is None:
+            return None
+        if t.metric in _LABEL_METRICS:
+            return c.label_metric(_LABEL_METRICS[t.metric], t.label or "")
+        value = getattr(c, _CLASSIFICATION_METRICS[t.metric])
+        return float(value) if value is not None else None
     return m.get(t.metric)
 
 
@@ -167,7 +193,12 @@ def evaluate_gate(
         checks.append(Check(name="executed_cases", outcome=Outcome.ERROR, actual=0, message="no cases executed"))
 
     for t in policy.thresholds:
-        label = t.metric + (f"[{t.evaluator}]" if t.evaluator else "") + (f"[tag={t.tag}]" if t.tag else "")
+        label = (
+            t.metric
+            + (f"[{t.evaluator}]" if t.evaluator else "")
+            + (f"[tag={t.tag}]" if t.tag else "")
+            + (f"[label={t.label}]" if t.label else "")
+        )
         try:
             value = _metric_value(t, metrics)
         except KeyError:

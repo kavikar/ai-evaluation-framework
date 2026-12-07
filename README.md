@@ -55,12 +55,13 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
 | Area | Capability |
 |---|---|
 | Datasets | JSON/JSONL/YAML/CSV import, schema + semantic validation, immutable content-hashed versions, duplicate detection, provenance and review status, export |
-| Providers | Deterministic mock (scripted responses, latency, fault injection), OpenAI-compatible (OpenAI, Ollama, vLLM…), generic HTTP adapter with request templates |
+| Providers | Deterministic mock (scripted responses, latency, fault injection), OpenAI-compatible (OpenAI, Ollama, vLLM…; Ollama not yet verified live, see [VERIFICATION.md](docs/VERIFICATION.md)), generic HTTP adapter with request templates |
 | Execution | Async, bounded concurrency, per-attempt timeouts, bounded retries with backoff and `Retry-After`, requests-per-second limit, pre-run cost guard, cancellation, resume after crash |
-| Evaluators | Deterministic: `exact_match`, `contains_all`, `not_contains`, `regex_match`, `json_valid`, `json_schema`, `tool_calls`, `refusal`, `non_empty`. Model-assisted (optional `aere[deepeval]`): `llm_rubric`, `faithfulness`, `answer_relevancy`. Each documented with definition and limitations ([docs/metrics.md](docs/metrics.md)) |
+| Evaluators | Deterministic: `exact_match`, `contains_all`, `not_contains`, `regex_match`, `json_valid`, `json_schema`, `tool_calls`, `refusal`, `non_empty`, `label_match` (classification). Model-assisted (optional `aere[deepeval]`): `llm_rubric`, `faithfulness`, `answer_relevancy`. Each documented with definition and limitations ([docs/metrics.md](docs/metrics.md)) |
 | Judge | Any AERE provider as judge, untrusted-data wrapping, versioned rubrics, repeats with median and disagreement flag, judge fingerprint guards comparisons |
 | Prompt comparison | `aere promptfoo export/import`: run prompt variants in Promptfoo, gate and compare them in AERE ([docs/promptfoo.md](docs/promptfoo.md)) |
 | Results | Failure taxonomy (quality / application / infrastructure / evaluator), latency p50/p95/p99, tokens, estimated cost, per-evaluator and per-tag rates |
+| Classification | Precision, recall, F1 per label, macro F1, confusion matrix, invalid-output and overconfidence rates, all usable as gate thresholds. Example: [failure triage](examples/failure-triage/README.md) |
 | Decisions | Policy-as-code gates, approved baselines, strict compatibility checks for comparisons, Wilson intervals |
 | Interfaces | `aere` CLI with stable exit codes, FastAPI REST API with API-key roles and OpenAPI, GitHub Actions workflows, GitLab CI example |
 | Safety | Outbound host allowlist (SSRF), secret redaction in storage and logs, no server paths over the API, audit log |
@@ -72,7 +73,8 @@ tests on PostgreSQL). Run the API: `AERE_AUTH_DISABLED=true aere serve` then ope
 - [Methodology and metric definitions](docs/metrics.md)
 - [Prompt comparison with Promptfoo](docs/promptfoo.md)
 - [Dataset format](docs/datasets.md) · [CLI](docs/cli.md) · [REST API](docs/api.md) · [Quality gates](docs/quality-gates.md)
-- [Troubleshooting](docs/troubleshooting.md) · [Roadmap](docs/roadmap.md)
+- [Troubleshooting](docs/troubleshooting.md) · [Roadmap](docs/roadmap.md) · [Verification audit](docs/VERIFICATION.md)
+- Example: [failure triage](examples/failure-triage/README.md): can a model tell a product defect from a blocked or flaky test?
 
 ## Design choices worth knowing
 

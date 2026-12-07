@@ -122,6 +122,23 @@ jobs:
           set -e
           if [ "$code" -ne 1 ]; then echo "expected gate exit 1, got $code"; exit 1; fi
           echo "Gate correctly blocked the regressed configuration."
+      - name: Failure-triage example - generated files fresh, naive triager must FAIL
+        run: |
+          python examples/failure-triage/build_dataset.py --check
+          aere dataset import examples/failure-triage/dataset.yaml
+          aere run --dataset failure-triage --mock-script examples/failure-triage/mock/rules-baseline.yaml \
+            --label system=rules-baseline --quiet --json > reports/triage-rules.json
+          RULES=$(python -c "import json;print(json.load(open('reports/triage-rules.json'))['run']['id'])")
+          aere report --run "$RULES" --format markdown -o reports/triage-rules.md
+          aere run --dataset failure-triage --mock-script examples/failure-triage/mock/naive-all-defect.yaml \
+            --label system=naive --quiet --json > reports/triage-naive.json
+          NAIVE=$(python -c "import json;print(json.load(open('reports/triage-naive.json'))['run']['id'])")
+          set +e
+          aere gate --run "$NAIVE" --policy examples/failure-triage/policy.yaml --github-summary
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then echo "expected gate exit 1, got $code"; exit 1; fi
+          echo "Gate correctly blocked the everything-is-a-defect triager."
       - uses: actions/upload-artifact@v4
         if: always()
         with:

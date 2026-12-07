@@ -68,6 +68,11 @@ FIXTURES = [
     ("refusal", {"should_refuse": False}, "Use POST /v2/payments.", None, None, True),
     ("non_empty", {}, "x", None, None, True),
     ("non_empty", {}, "   ", None, None, False),
+    ("label_match", {"output": "blocked"}, '{"label": "blocked"}', None, {"labels": ["blocked", "flaky"]}, True),
+    ("label_match", {"output": "blocked"}, '```json\n{"label": "blocked"}\n```', None, {"labels": ["blocked"]}, True),
+    ("label_match", {"output": "blocked"}, '{"label": "flaky"}', None, {"labels": ["blocked", "flaky"]}, False),
+    ("label_match", {"output": "blocked"}, "blocked", None, {"labels": ["blocked"]}, False),
+    ("label_match", {"output": "blocked"}, '{"label": "broken"}', None, {"labels": ["blocked"]}, False),
 ]
 
 

@@ -1,0 +1,383 @@
+# Labelled synthetic failure records (source of truth for dataset.yaml).
+# Fictional apps, brands and paths. No real hosts, keys, people or employer data.
+#
+# Each entry: id, label (gold), rationale (why a human chose it), optional
+# acceptable_labels (other defensible answers), optional tags (ambiguous marks cases
+# where a careful reviewer could disagree), and the failure record itself, which must
+# validate against failure-record.schema.json.
+#
+# Labels were drafted by Claude and still need the owner's review (see README).
+
+- id: defect.cart-total
+  label: product_defect
+  rationale: Deterministic wrong value from the product; passes nothing on retry; no environment issue.
+  record:
+    test: {id: checkout.cart-total, title: Cart total includes tax, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 8123, attempt: 2, passed_on_retry: false}
+    error: {type: AssertionError, message: "expect(locator).toHaveText('$21.60') failed: received '$20.00'"}
+    step: assert order summary total
+    environment: {name: qa, service_health: {pricing: up, cart: up}}
+    history: {recent_results: PPPPFF, last_code_change: "pricing-service 2.14.0 deployed yesterday"}
+
+- id: defect.api-500-repro
+  label: product_defect
+  rationale: The product's own endpoint returns 500 consistently with a stack trace from its code.
+  record:
+    test: {id: api.orders.create, title: Create order returns 201, platform: api}
+    outcome: {status: failed, duration_ms: 412, attempt: 3, passed_on_retry: false}
+    error: {message: "expected status 201, got 500"}
+    http:
+      - {method: POST, path: /v2/orders, status: 500, note: "body: NullPointerException at OrderMapper.mapLineItems"}
+    environment: {name: qa, service_health: {orders: up, inventory: up}}
+    history: {recent_results: PPPFFF}
+
+- id: defect.missing-button
+  label: product_defect
+  rationale: Element absent from a stable page after a front-end release; reproduces on every attempt.
+  record:
+    test: {id: account.logout, title: User can sign out, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 30412, attempt: 3, passed_on_retry: false}
+    error: {type: TimeoutError, message: "locator.click: Timeout 30000ms exceeded waiting for getByRole('button', { name: 'Sign out' })"}
+    step: open account menu and sign out
+    environment: {name: qa, service_health: {web: up}}
+    history: {recent_results: PPPPPF, last_code_change: "web 5.2.0: account menu redesign"}
+    notes: Screenshot shows the account menu open; it lists Profile and Orders only.
+
+- id: defect.discount-applied-twice
+  label: product_defect
+  rationale: Business-rule violation in the product's response.
+  record:
+    test: {id: offers.one-per-order, title: Only one offer applies per order, brand: brand-demo, platform: android}
+    source: {tool: maestro, project: shuriken}
+    outcome: {status: failed, duration_ms: 54000, attempt: 1}
+    error: {message: "Assertion failed: expected 1 applied offer, found 2 (WELCOME10, FREEFRIES)"}
+    environment: {name: staging, service_health: {offers: up}}
+    history: {recent_results: PPPPPF}
+
+- id: defect.ios-crash-on-open
+  label: product_defect
+  rationale: The app under test crashes at the same screen on every attempt; device and session were healthy.
+  acceptable_labels: [unknown]
+  tags: [ambiguous]
+  record:
+    test: {id: menu.open-item, title: Open a menu item, brand: brand-demo, platform: ios}
+    source: {tool: appium, project: shuriken}
+    outcome: {status: failed, duration_ms: 12000, attempt: 2, passed_on_retry: false}
+    error: {message: "Application terminated unexpectedly: EXC_BAD_ACCESS in MenuItemViewController"}
+    environment: {name: qa, runner: device-cloud iPhone 15 iOS 18}
+    history: {recent_results: PPPFF, last_code_change: "app build 7.3.0 (412)"}
+
+- id: defect.wrong-currency-format
+  label: product_defect
+  rationale: Locale formatting bug; same result every run.
+  record:
+    test: {id: pdp.price-format, title: Price shows in local currency format, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 3100, attempt: 2, passed_on_retry: false}
+    error: {message: "expect(price).toHaveText('4,50 €') failed: received '€4.50'"}
+    environment: {name: qa}
+    history: {recent_results: FFFFFF}
+
+- id: defect.validation-accepts-bad-zip
+  label: product_defect
+  rationale: Negative test shows the product accepts invalid input.
+  record:
+    test: {id: address.invalid-zip, title: Invalid ZIP is rejected, platform: api}
+    source: {tool: newman, project: shuriken}
+    outcome: {status: failed, duration_ms: 220, attempt: 1}
+    error: {message: "expected status 422, got 200"}
+    http:
+      - {method: POST, path: /v1/addresses/validate, status: 200, note: "body: {\"valid\": true} for zip 'ABCDE'"}
+    environment: {name: qa, service_health: {address: up}}
+
+- id: blocked.store-closed
+  label: blocked
+  rationale: The store is closed for ordering; the test never reached its checks.
+  record:
+    test: {id: checkout.pickup-asap, title: Pickup ASAP order, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 9000, attempt: 1}
+    error: {message: "Store 1000 is not accepting orders: 'This location is currently closed'"}
+    step: select store
+    environment: {name: staging, service_health: {stores: up}}
+
+- id: blocked.otp-required
+  label: blocked
+  rationale: Sign-in demanded a one-time passcode the automation cannot receive.
+  record:
+    test: {id: rewards.balance, title: Rewards balance shows after sign-in, brand: brand-demo, platform: android}
+    source: {tool: maestro, project: shuriken}
+    outcome: {status: failed, duration_ms: 61000, attempt: 1}
+    error: {message: "Timed out waiting for 'Rewards' tab; screen shows 'Enter the 6-digit code we sent you'"}
+    step: sign in
+    environment: {name: qa}
+
+- id: blocked.consent-wall
+  label: blocked
+  rationale: Consent dialog could not be dismissed, so the page under test was never reached.
+  record:
+    test: {id: home.hero, title: Home hero renders, brand: brand-demo, platform: web}
+    source: {tool: playwright, project: play-left}
+    outcome: {status: failed, duration_ms: 15000, attempt: 2, passed_on_retry: false}
+    error: {message: "ConsentError: consent banner did not close after 'Accept all' (variant cmp-v3 not supported by handler)"}
+    step: accept consent
+    environment: {name: demo}
+
+- id: blocked.account-locked
+  label: blocked
+  rationale: Test account locked by the product's security policy; precondition outside the test.
+  acceptable_labels: [test_data]
+  tags: [ambiguous]
+  record:
+    test: {id: orders.history, title: Order history lists past orders, platform: web}
+    outcome: {status: failed, duration_ms: 4000, attempt: 1}
+    error: {message: "Sign-in failed: 'Your account is temporarily locked after too many attempts'"}
+    step: sign in
+    environment: {name: qa}
+
+- id: blocked.feature-off-in-market
+  label: blocked
+  rationale: Feature flag disabled for this market; the test cannot run there by design.
+  record:
+    test: {id: delivery.schedule, title: Schedule a delivery order, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 2500, attempt: 1}
+    error: {message: "Delivery option not offered: feature flag delivery.scheduled=false for market EX"}
+    environment: {name: staging}
+
+- id: blocked.store-unavailable-api
+  label: blocked
+  rationale: Store reported unavailable by a healthy stores service; business state, not an outage.
+  acceptable_labels: [test_data]
+  tags: [ambiguous]
+  record:
+    test: {id: menu.store-menu, title: Store menu loads, platform: api}
+    outcome: {status: failed, duration_ms: 300, attempt: 1}
+    error: {message: "expected menu items > 0, got 0"}
+    http:
+      - {method: GET, path: /v1/stores/1000/menu, status: 409, note: "body: {\"code\": \"STORE_UNAVAILABLE\"}"}
+    environment: {name: qa, service_health: {stores: up, menu: up}}
+
+- id: flaky.detached-element
+  label: flaky
+  rationale: Classic detach race; passed on retry with no change.
+  record:
+    test: {id: plp.add-to-bag, title: Add item to bag from listing, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 7000, attempt: 1, passed_on_retry: true}
+    error: {message: "locator.click: Element is not attached to the DOM"}
+    environment: {name: qa}
+    history: {recent_results: PFPPFPP}
+
+- id: flaky.animation-intercept
+  label: flaky
+  rationale: Click intercepted by an animating overlay; intermittent.
+  record:
+    test: {id: pdp.size-select, title: Select a size, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 5200, attempt: 1, passed_on_retry: true}
+    error: {message: "locator.click: <div class=\"drawer is-animating\"> intercepts pointer events"}
+    environment: {name: qa}
+    history: {recent_results: PPFPPFP}
+
+- id: flaky.order-of-events
+  label: flaky
+  rationale: Race between websocket update and assertion; alternating history.
+  record:
+    test: {id: order.status-live, title: Order status updates live, platform: web}
+    outcome: {status: failed, duration_ms: 10000, attempt: 2, passed_on_retry: true}
+    error: {message: "expect(status).toHaveText('Preparing') failed: received 'Received' after 10000ms"}
+    environment: {name: staging, service_health: {orders: up, push: up}}
+    history: {recent_results: PFPFPP}
+
+- id: flaky.mobile-keyboard
+  label: flaky
+  rationale: Soft keyboard covers the field on some runs; passes on rerun.
+  record:
+    test: {id: signup.email, title: Sign up with email, platform: android}
+    source: {tool: maestro, project: shuriken}
+    outcome: {status: failed, duration_ms: 23000, attempt: 1, passed_on_retry: true}
+    error: {message: "Element 'Continue' not visible (obscured)"}
+    environment: {name: qa}
+    history: {recent_results: PPFPFPP}
+
+- id: flaky.timeout-once
+  label: flaky
+  rationale: Single slow run then passes; history otherwise green. A reviewer could also call it environment slowness.
+  acceptable_labels: [environment, unknown]
+  tags: [ambiguous]
+  record:
+    test: {id: search.results, title: Search returns results, platform: web}
+    outcome: {status: timed_out, duration_ms: 60000, attempt: 1, passed_on_retry: true}
+    error: {message: "Test timeout of 60000ms exceeded"}
+    environment: {name: qa}
+    history: {recent_results: PPPPPPF}
+
+- id: infra.browser-crash
+  label: infrastructure
+  rationale: The browser process died; nothing about the product.
+  record:
+    test: {id: checkout.guest, title: Guest checkout, brand: brand-demo, platform: web}
+    outcome: {status: interrupted, duration_ms: 18000, attempt: 1}
+    error: {message: "browserContext.newPage: Target page, context or browser has been closed; chromium exited with signal SIGKILL"}
+    environment: {name: qa, runner: ci-linux-small}
+    notes: "runner log: Out of memory: Killed process (chrome)"
+
+- id: infra.device-cloud-session
+  label: infrastructure
+  rationale: Device-cloud session never started, so no test step ran.
+  record:
+    test: {id: menu.browse, title: Browse menu, platform: ios}
+    source: {tool: appium, project: shuriken}
+    outcome: {status: failed, duration_ms: 120000, attempt: 1}
+    error: {message: "SessionNotCreatedException: Could not start a session: no device available matching iPhone 15 within 120s"}
+    environment: {name: qa, runner: device-cloud}
+
+- id: infra.disk-full
+  label: infrastructure
+  rationale: CI agent ran out of disk while writing the trace.
+  record:
+    test: {id: rewards.redeem, title: Redeem a reward, platform: web}
+    outcome: {status: failed, duration_ms: 9000, attempt: 1}
+    error: {message: "ENOSPC: no space left on device, write 'test-results/trace.zip'"}
+    environment: {name: qa, runner: ci-linux-small}
+
+- id: infra.agent-lost
+  label: infrastructure
+  rationale: The CI job lost its runner mid-run.
+  record:
+    test: {id: smoke.home, title: Home page smoke, platform: web}
+    outcome: {status: interrupted, attempt: 1}
+    error: {message: "The runner has received a shutdown signal; job cancelled"}
+    environment: {name: qa, runner: ci-shared}
+
+- id: infra.browser-version-mismatch
+  label: infrastructure
+  rationale: Test tooling cannot find the browser build it pins.
+  record:
+    test: {id: account.profile, title: Edit profile, platform: web}
+    outcome: {status: failed, duration_ms: 400, attempt: 1}
+    error: {message: "browserType.launch: Executable doesn't exist at /ms-playwright/chromium-1187/chrome-linux/chrome"}
+    environment: {name: local}
+
+- id: env.payment-gateway-503
+  label: environment
+  rationale: A shared dependency of the test environment is down; the product's own services are healthy.
+  record:
+    test: {id: checkout.card, title: Pay by card, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 14000, attempt: 2, passed_on_retry: false}
+    error: {message: "Payment failed: 'Something went wrong, please try again'"}
+    http:
+      - {method: POST, path: /v1/payments/authorize, status: 503, note: "upstream sandbox gateway unavailable"}
+    environment: {name: staging, service_health: {payments-sandbox: down, orders: up}}
+
+- id: env.expired-cert
+  label: environment
+  rationale: The test environment's TLS certificate expired.
+  record:
+    test: {id: home.load, title: Home loads, platform: web}
+    outcome: {status: failed, duration_ms: 1200, attempt: 1}
+    error: {message: "page.goto: net::ERR_CERT_DATE_INVALID"}
+    environment: {name: staging}
+
+- id: env.dns
+  label: environment
+  rationale: Environment hostname did not resolve.
+  record:
+    test: {id: api.health, title: Health endpoint, platform: api}
+    source: {tool: newman, project: shuriken}
+    outcome: {status: failed, duration_ms: 50, attempt: 1}
+    error: {message: "getaddrinfo ENOTFOUND (qa environment host)"}
+    environment: {name: qa}
+
+- id: env.wrong-build
+  label: environment
+  rationale: The environment runs an older build than the one under test; not a product defect in the release.
+  acceptable_labels: [product_defect]
+  tags: [ambiguous]
+  record:
+    test: {id: pdp.badge, title: New badge shows on new items, platform: web}
+    outcome: {status: failed, duration_ms: 3000, attempt: 2, passed_on_retry: false}
+    error: {message: "expect(badge).toBeVisible() failed"}
+    environment: {name: qa}
+    notes: "Footer shows build 5.1.9; release under test is 5.2.0"
+
+- id: env.search-index-degraded
+  label: environment
+  rationale: Search dependency reported degraded at the time of failure.
+  record:
+    test: {id: search.autocomplete, title: Autocomplete suggests items, platform: web}
+    outcome: {status: failed, duration_ms: 8000, attempt: 2, passed_on_retry: false}
+    error: {message: "expect(suggestions).toHaveCount(5) failed: received 0"}
+    environment: {name: qa, service_health: {search-index: degraded, web: up}}
+
+- id: data.giftcard-empty
+  label: test_data
+  rationale: The test gift card has no balance left; the product correctly refused it.
+  record:
+    test: {id: checkout.giftcard, title: Pay with gift card, brand: brand-demo, platform: web}
+    outcome: {status: failed, duration_ms: 9000, attempt: 1}
+    error: {message: "Gift card declined: 'This card has a balance of $0.00'"}
+    environment: {name: qa, service_health: {giftcards: up}}
+
+- id: data.user-deleted
+  label: test_data
+  rationale: The shared test user no longer exists.
+  record:
+    test: {id: account.signin, title: Sign in with email, platform: web}
+    outcome: {status: failed, duration_ms: 3000, attempt: 1}
+    error: {message: "Sign-in failed: 'We couldn't find an account with that email'"}
+    environment: {name: qa}
+    notes: "Nightly environment reset ran at 02:00"
+
+- id: data.coupon-expired
+  label: test_data
+  rationale: The coupon used by the test expired yesterday.
+  record:
+    test: {id: offers.coupon, title: Apply coupon code, platform: api}
+    outcome: {status: failed, duration_ms: 150, attempt: 1}
+    error: {message: "expected discount 10.00, got 0"}
+    http:
+      - {method: POST, path: /v1/cart/coupons, status: 400, note: "body: {\"code\": \"COUPON_EXPIRED\", \"expired_on\": \"yesterday\"}"}
+    environment: {name: qa}
+
+- id: data.item-removed
+  label: test_data
+  rationale: The product the test hard-codes was removed from the catalog.
+  acceptable_labels: [product_defect]
+  tags: [ambiguous]
+  record:
+    test: {id: pdp.open-sku, title: Open product page for SKU 123, platform: web}
+    outcome: {status: failed, duration_ms: 2000, attempt: 1}
+    error: {message: "page shows 'This item is no longer available'"}
+    http:
+      - {method: GET, path: /v1/products/123, status: 404}
+    environment: {name: qa, service_health: {catalog: up}}
+
+- id: unknown.bare-timeout
+  label: unknown
+  rationale: A timeout with no step, no history and no network data cannot be triaged.
+  tags: [ambiguous]
+  record:
+    test: {id: checkout.delivery, title: Delivery checkout, platform: web}
+    outcome: {status: timed_out, duration_ms: 90000, attempt: 1}
+    error: {message: "Test timeout of 90000ms exceeded"}
+    environment: {name: qa}
+
+- id: unknown.generic-error
+  label: unknown
+  rationale: The message is generic and nothing else points anywhere.
+  tags: [ambiguous]
+  record:
+    test: {id: rewards.history, title: Rewards history, platform: android}
+    source: {tool: maestro, project: shuriken}
+    outcome: {status: failed, attempt: 1}
+    error: {message: "Assertion is false: \"Rewards history\" is visible"}
+    environment: {name: qa}
+
+- id: unknown.conflicting-signals
+  label: unknown
+  rationale: Product changed and a dependency was degraded at the same time; evidence conflicts.
+  acceptable_labels: [product_defect, environment]
+  tags: [ambiguous]
+  record:
+    test: {id: order.confirm, title: Order confirmation number shown, platform: web}
+    outcome: {status: failed, duration_ms: 20000, attempt: 2, passed_on_retry: false}
+    error: {message: "expect(confirmation).toHaveText(/^ORD-\\d+$/) failed: received ''"}
+    environment: {name: staging, service_health: {orders: degraded}}
+    history: {recent_results: PPPPF, last_code_change: "orders 3.4.0 deployed 1 hour before"}

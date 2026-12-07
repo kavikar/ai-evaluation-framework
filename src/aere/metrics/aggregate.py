@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pydantic import BaseModel
 
 from aere.domain.models import CaseResult, CaseStatus, FailureCategory, Severity
+from aere.metrics.classification import ClassificationMetrics, compute_classification
 
 
 def percentile(values: Sequence[float], p: float) -> float | None:
@@ -69,6 +70,7 @@ class RunMetrics(BaseModel):
     needs_human_review: int
     evaluators: dict[str, EvaluatorStats]
     by_tag: dict[str, dict[str, int]]
+    classification: ClassificationMetrics | None = None
 
     def get(self, name: str) -> float | None:
         value = getattr(self, name, None)
@@ -168,4 +170,5 @@ def compute(results: Sequence[CaseResult]) -> RunMetrics:
         needs_human_review=review,
         evaluators=evaluators,
         by_tag={k: dict(v) for k, v in sorted(by_tag.items())},
+        classification=compute_classification(results),
     )

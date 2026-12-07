@@ -1371,6 +1371,113 @@
         ],
         "title": "Check"
       },
+      "ClassificationMetrics": {
+        "properties": {
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "not_classified": {
+            "type": "integer",
+            "title": "Not Classified"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "lenient_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lenient Accuracy"
+          },
+          "invalid_outputs": {
+            "type": "integer",
+            "title": "Invalid Outputs"
+          },
+          "invalid_output_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Output Rate"
+          },
+          "macro_f1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Macro F1"
+          },
+          "labels": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabelStats"
+            },
+            "type": "object",
+            "title": "Labels"
+          },
+          "confusion": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Confusion"
+          },
+          "ambiguous_cases": {
+            "type": "integer",
+            "title": "Ambiguous Cases"
+          },
+          "overconfidence_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overconfidence Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cases",
+          "not_classified",
+          "accuracy",
+          "lenient_accuracy",
+          "invalid_outputs",
+          "invalid_output_rate",
+          "macro_f1",
+          "labels",
+          "confusion",
+          "ambiguous_cases",
+          "overconfidence_rate"
+        ],
+        "title": "ClassificationMetrics"
+      },
       "CompareRequest": {
         "properties": {
           "baseline": {
@@ -2241,6 +2348,58 @@
         "title": "JudgeConfig",
         "description": "Model used by model-assisted evaluators (ADR-0007). Called through AERE's provider adapters."
       },
+      "LabelStats": {
+        "properties": {
+          "support": {
+            "type": "integer",
+            "title": "Support"
+          },
+          "predicted": {
+            "type": "integer",
+            "title": "Predicted"
+          },
+          "true_positive": {
+            "type": "integer",
+            "title": "True Positive"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "recall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall"
+          },
+          "f1": {
+            "type": "number",
+            "title": "F1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "support",
+          "predicted",
+          "true_positive",
+          "precision",
+          "recall",
+          "f1"
+        ],
+        "title": "LabelStats"
+      },
       "Message": {
         "properties": {
           "role": {
@@ -2946,6 +3105,16 @@
             },
             "type": "object",
             "title": "By Tag"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassificationMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3128,6 +3297,17 @@
               }
             ],
             "title": "Tag"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "min": {
             "anyOf": [
