@@ -2,8 +2,12 @@
 name: improvement-scan
 description: Scan this repository for worthwhile improvements, including whether an outside tool or idea fits it, and record them as an evidence-backed backlog in docs/IMPROVEMENTS.md. Use when asked "what can we improve", "is tool X useful here", "find next steps", or before planning the next phase of work.
 ---
+<!-- synced from engineering-hub: skill/improvement-scan v1.1.0; edit the hub copy -->
 
 # improvement-scan
+
+Source of truth: engineering-hub `skills/improvement-scan/SKILL.md`. Copies in other
+repositories are written by `scripts/sync.py`; edit the hub copy, never a synced copy.
 
 Produce or refresh `docs/IMPROVEMENTS.md`: a short, ranked backlog of improvements
 that each rest on evidence from this repository. The goal is fewer, better items,
@@ -42,7 +46,9 @@ not a long list.
    4. Security: secrets handling, dependency pinning, exposed ports.
    5. Agent ergonomics: oversized CLAUDE.md, missing skills, missing contracts.
    6. Outside tools or ideas the user asked about.
-   7. Cross-project reuse: another of the owner's repos already solves it.
+   7. Cross-project reuse: another of the owner's repos already solves it. Check
+      engineering-hub `inventory/projects.yaml` and `inventory/tools.yaml` first
+      (a private repo: skip this if it is not available to you).
 5. Rate each candidate: **Adopt** (do next), **Prototype** (small measured
    experiment first), **Later** (real but not now), **Reject** (with the reason).
    Effort: S (< 2 h), M (< 1 day), L (more).
